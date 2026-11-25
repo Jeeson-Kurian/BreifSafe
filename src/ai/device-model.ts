@@ -1,0 +1,49 @@
+/**
+ * Availability and download of Gemini Nano through Chrome's built-in
+ * Prompt API (`LanguageModel`). Firebase AI Logic uses the same model for
+ * on-device inference; we talk to the browser API directly only to report
+ * status and to show download progress, which the user must trigger with a
+ * click (Chrome requires a user activation for the first download).
+ */
+
+export type DeviceAvailability = 'available' | 'downloadable' | 'downloading' | 'unavailable' | 'unsupported';
+
+interface DownloadProgressEvent extends Event {
+  loaded: number;
+}
+
+interface ChromeLanguageModel {
+  availability(options?: Record<string, unknown>): Promise<Exclude<DeviceAvailability, 'unsupported'>>;
+  create(options?: { monitor?: (monitor: EventTarget) => void }): Promise<{ destroy(): void }>;
+}
+
+function api(): ChromeLanguageModel | undefined {
+  return (globalThis as { LanguageModel?: ChromeLanguageModel }).LanguageModel;
+}
+
+export async function getDeviceAvailability(): Promise<DeviceAvailability> {
+  const lm = api();
+  if (!lm) return 'unsupported';
+  try {
+    return await lm.availability();
+  } catch {
+    return 'unavailable';
+  }
+}
+
+/**
+ * Downloads Gemini Nano if needed. Must be called from a click handler.
+ * `onProgress` receives values from 0 to 1.
+ */
+export async function downloadDeviceModel(onProgress: (fraction: number) => void): Promise<void> {
+  const lm = api();
+  if (!lm) throw new Error('This browser has no built-in AI. Use Chrome 139+ on desktop.');
+  const session = await lm.create({
+    monitor(monitor) {
+      monitor.addEventListener('downloadprogress', (event) => {
+        onProgress(Math.min(1, Math.max(0, (event as DownloadProgressEvent).loaded)));
+      });
+    },
+  });
+  session.destroy();
+}
