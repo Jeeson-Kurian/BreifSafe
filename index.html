@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="BriefSafe explains German official letters in your language. Personal data is removed on your device before anything reaches the cloud." />
+    <meta name="theme-color" content="#0f3d3e" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>BriefSafe – understand official letters, keep your data</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="brand">
+        <img src="/favicon.svg" alt="" width="32" height="32" />
+        <div>
+          <h1>BriefSafe</h1>
+          <p class="tagline">Understand official German letters. Your personal data stays on your device.</p>
+        </div>
+      </div>
+      <ul class="status" aria-label="System status">
+        <li><span class="dot" id="status-device-dot"></span><span id="status-device">On-device AI: checking…</span>
+          <button type="button" class="link-button" id="btn-download-model" hidden>Download</button></li>
+        <li><span class="dot" id="status-network-dot"></span><span id="status-network">Network</span></li>
+        <li><span class="dot" id="status-cloud-dot"></span><span id="status-cloud">Cloud AI</span></li>
+      </ul>
+    </header>
+
+    <main id="main" class="layout">
+      <div class="flow">
+        <section class="card" id="step-input" aria-labelledby="h-input">
+          <h2 id="h-input"><span class="step">1</span> Add a letter</h2>
+          <label class="dropzone" id="dropzone">
+            <input type="file" id="file-input" accept="image/jpeg,image/png,image/webp" capture="environment" />
+            <span class="dropzone-title">Take a photo or choose an image</span>
+            <span class="muted">The image is read in your browser and never uploaded.</span>
+          </label>
+          <div class="row">
+            <label for="ocr-engine">Text recognition</label>
+            <select id="ocr-engine">
+              <option value="tesseract">Tesseract (offline, default)</option>
+              <option value="nano">Gemini Nano (on-device, experimental)</option>
+            </select>
+          </div>
+          <progress id="ocr-progress" max="1" value="0" hidden></progress>
+          <details class="paste">
+            <summary>…or paste the text</summary>
+            <textarea id="paste-input" rows="8" placeholder="Paste the letter text here"></textarea>
+            <button type="button" id="btn-use-paste" class="secondary">Use this text</button>
+          </details>
+          <div class="samples">
+            <span class="muted">No letter at hand? Try a fictional sample:</span>
+            <div id="sample-buttons" class="chips"></div>
+          </div>
+        </section>
+
+        <section class="card" id="step-review" aria-labelledby="h-review" hidden>
+          <h2 id="h-review"><span class="step">2</span> Check what stays private</h2>
+          <p class="muted" id="review-summary" aria-live="polite"></p>
+          <div class="legend"><mark class="redacted">highlighted</mark> = replaced before anything leaves this device</div>
+          <pre class="letter" id="letter-preview" tabindex="0" aria-label="Letter with redactions highlighted"></pre>
+          <h3>Detected personal data</h3>
+          <p class="muted small">Untick an item to keep it visible to the AI. IBANs, tax and social security numbers, phone numbers, e-mails and birth dates are always removed.</p>
+          <ul class="detections" id="detection-list"></ul>
+          <form class="row" id="custom-term-form">
+            <label for="custom-term">Hide something else</label>
+            <input id="custom-term" type="text" placeholder="e.g. a child's name or a school" autocomplete="off" />
+            <button type="submit" class="secondary">Hide</button>
+          </form>
+        </section>
+
+        <section class="card" id="step-explain" aria-labelledby="h-explain" hidden>
+          <h2 id="h-explain"><span class="step">3</span> Explain</h2>
+          <div class="row">
+            <label for="language">Explain in</label>
+            <select id="language"></select>
+          </div>
+          <label class="toggle"><input type="checkbox" id="force-offline" /> Simulate offline (on-device only)</label>
+          <details>
+            <summary>Show exactly what will be sent</summary>
+            <pre class="payload" id="payload-preview"></pre>
+          </details>
+          <p class="gate" id="gate-message" role="status"></p>
+          <button type="button" id="btn-explain" class="primary">Send redacted text to Gemini</button>
+        </section>
+
+        <section class="card" id="step-result" aria-labelledby="h-result" hidden>
+          <h2 id="h-result"><span class="step">4</span> What this letter means</h2>
+          <div id="result"></div>
+        </section>
+
+        <p class="error" id="error" role="alert" hidden></p>
+      </div>
+
+      <aside class="card ledger" aria-labelledby="h-ledger">
+        <h2 id="h-ledger">Privacy ledger</h2>
+        <p class="ledger-total" id="ledger-total">Nothing has left this device.</p>
+        <ol class="ledger-list" id="ledger-list"></ol>
+        <div class="ledger-actions">
+          <button type="button" class="secondary" id="btn-export-ledger">Export ledger</button>
+          <button type="button" class="link-button" id="btn-reset">Start over</button>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="site-footer">
+      <p>BriefSafe gives general information, not legal advice. For important matters, contact the issuing office or a counselling service.</p>
+      <p><a href="https://github.com/Jeeson-Kurian/BreifSafe">Source code</a> · Built with Firebase AI Logic hybrid inference</p>
+    </footer>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
