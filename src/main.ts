@@ -1,7 +1,7 @@
 import './styles.css';
 import { getDeviceAvailability, downloadDeviceModel, type DeviceAvailability } from './ai/device-model.ts';
 import { isCloudConfigured } from './ai/firebase.ts';
-import { detectWithDeviceModel, explainLetter, readLetter, SendGateError, type ExplainRoute } from './ai/pipeline.ts';
+import { detectWithDeviceModel, draftReply, explainLetter, quickGist, readLetter, SendGateError, type ExplainRoute } from './ai/pipeline.ts';
 import type { OcrEngine } from './ai/ocr.ts';
 import { daysUntil, extractDeadlines, isGroundedDate } from './core/deadlines.ts';
 import { HIGH_RISK_KINDS } from './core/detectors.ts';
@@ -9,10 +9,13 @@ import { buildCloudPrompt, OUTPUT_LANGUAGES } from './core/explanation.ts';
 import { buildIcs, type CalendarEvent } from './core/ics.ts';
 import { PrivacyLedger } from './core/ledger.ts';
 import { redact, residualHighRisk, spanKey } from './core/redactor.ts';
+import { formatReply, REPLY_KINDS, type ReplyKind } from './core/reply.ts';
+import { triageLetter } from './core/triage.ts';
 import type { DeadlineCandidate, Detection, LetterExplanation, RedactionResult } from './core/types.ts';
 import { SAMPLE_LETTERS } from './samples/letters.ts';
 import { append, byId, download, h, replaceChildren } from './ui/dom.ts';
 import { KIND_LABEL, ROUTE_LABEL, SOURCE_LABEL } from './ui/labels.ts';
+import { findLocalVoice, speak, speechLang, stopSpeaking } from './ui/speech.ts';
 
 /* ------------------------------------------------------------------ state */
 
@@ -52,6 +55,14 @@ const el = {
   pasteInput: byId<HTMLTextAreaElement>('paste-input'),
   usePaste: byId<HTMLButtonElement>('btn-use-paste'),
   samples: byId('sample-buttons'),
+  triage: byId('triage'),
+  triageBody: byId('triage-body'),
+  viewHighlightBtn: byId<HTMLButtonElement>('btn-view-highlight'),
+  viewSplitBtn: byId<HTMLButtonElement>('btn-view-split'),
+  viewHighlight: byId('view-highlight'),
+  viewSplit: byId('view-split'),
+  splitOriginal: byId('split-original'),
+  splitRedacted: byId('split-redacted'),
   stepReview: byId('step-review'),
   reviewSummary: byId('review-summary'),
   letterPreview: byId('letter-preview'),
@@ -156,7 +167,11 @@ function refreshCloudStatus(): void {
 
 /* ------------------------------------------------------------------ input */
 
+/** Incremented per loaded letter, so slow on-device results for an old letter are discarded. */
+let loadGeneration = 0;
+
 async function loadText(text: string): Promise<void> {
+  const generation = ++loadGeneration;
   const clean = text.trim();
   if (!clean) {
     showError('No text found. Try a sharper photo or paste the text.');
@@ -168,14 +183,25 @@ async function loadText(text: string): Promise<void> {
   el.stepResult.hidden = true;
 
   recompute();
+  renderTriage(null);
   await ledger.record({ step: 'Redact (rules)', route: 'local', note: `${state.redaction?.applied.length ?? 0} span(s) found by rules.` });
 
   if (state.device === 'available' && isCloudConfigured()) {
+    try {
+      const gist = await quickGist(clean, ledger);
+      if (generation !== loadGeneration) return;
+      renderTriage(gist);
+    } catch {
+      // The rule-based quick look is already shown; the AI sentence is optional.
+    }
     el.reviewSummary.textContent = 'Checking for names with on-device AI…';
     try {
-      state.modelDetections = await detectWithDeviceModel(clean, ledger);
+      const hints = await detectWithDeviceModel(clean, ledger);
+      if (generation !== loadGeneration) return;
+      state.modelDetections = hints;
       recompute();
     } catch (err) {
+      if (generation !== loadGeneration) return;
       el.reviewSummary.textContent = `On-device name check skipped (${errorMessage(err)}). Rules are still applied.`;
       return;
     }
@@ -201,7 +227,65 @@ async function handleFile(file: File): Promise<void> {
   }
 }
 
+/* ----------------------------------------------------------------- triage */
+
+function renderTriage(gist: string | null): void {
+  const t = triageLetter(state.text);
+  el.triage.hidden = false;
+  const deadline =
+    t.nextDeadline && t.daysLeft !== null
+      ? `Next deadline in the letter: ${t.nextDeadline} (${t.daysLeft === 0 ? 'today' : `in ${t.daysLeft} day(s)`})`
+      : 'No upcoming deadline found in the letter.';
+  replaceChildren(
+    el.triageBody,
+    h('div', { class: 'triage-row' }, h('span', { class: `urgency urgency-${t.urgency}` }, urgencyLabel(t.urgency)), h('strong', {}, t.label)),
+    h('p', {}, deadline),
+    gist ? h('p', { class: 'gist' }, h('span', { class: 'pill device' }, 'On-device AI'), ' ', gist) : null,
+    t.evidence.length ? h('p', { class: 'muted small' }, 'Recognised from: ', ...t.evidence.flatMap((e, i) => [i ? ', ' : '', h('span', { lang: 'de' }, `„${e}“`)])) : null,
+  );
+}
+
 /* ----------------------------------------------------------------- review */
+
+function setView(split: boolean): void {
+  el.viewSplit.hidden = !split;
+  el.viewHighlight.hidden = split;
+  el.viewSplitBtn.setAttribute('aria-pressed', String(split));
+  el.viewHighlightBtn.setAttribute('aria-pressed', String(!split));
+}
+
+/** Highlights every element linked to the same placeholder in both panes. */
+function linkPlaceholders(event: Event): void {
+  const target = (event.target as HTMLElement).closest<HTMLElement>('[data-ph]');
+  for (const node of document.querySelectorAll('.linked')) node.classList.remove('linked');
+  if (!target || event.type === 'mouseout') return;
+  for (const node of document.querySelectorAll<HTMLElement>('[data-ph]')) {
+    if (node.dataset.ph === target.dataset.ph) node.classList.add('linked');
+  }
+}
+
+function renderSplit(r: RedactionResult): void {
+  const original = document.createDocumentFragment();
+  let cursor = 0;
+  for (const span of r.applied) {
+    append(original, state.text.slice(cursor, span.start));
+    append(original, h('mark', { class: 'redacted', 'data-ph': span.placeholder }, state.text.slice(span.start, span.end)));
+    cursor = span.end;
+  }
+  append(original, state.text.slice(cursor));
+  el.splitOriginal.replaceChildren(original);
+
+  const redacted = document.createDocumentFragment();
+  let last = 0;
+  for (const m of r.redactedText.matchAll(/\[[A-Z_]+_\d+\]/g)) {
+    append(redacted, r.redactedText.slice(last, m.index));
+    append(redacted, h('span', { class: 'ph', 'data-ph': m[0] }, m[0]));
+    last = m.index + m[0].length;
+  }
+  append(redacted, r.redactedText.slice(last));
+  el.splitRedacted.replaceChildren(redacted);
+}
+
 
 function recompute(): void {
   state.redaction = redact(state.text, {
@@ -229,6 +313,7 @@ function renderReview(): void {
   }
   append(fragment, state.text.slice(cursor));
   el.letterPreview.replaceChildren(fragment);
+  renderSplit(r);
 
   // One row per placeholder, plus rows for spans the user chose to keep.
   const allSpans = redact(state.text, { modelDetections: state.modelDetections, customTerms: state.customTerms }).detections;
@@ -339,7 +424,9 @@ function countdown(date: string): string {
 
 function renderResult(e: LetterExplanation, route: ExplainRoute): void {
   el.stepResult.hidden = false;
-  el.result.setAttribute('dir', RTL_LANGUAGES.has(currentLanguage()) && route === 'cloud' ? 'rtl' : 'ltr');
+  const outputLang = route === 'cloud' ? currentLanguage() : 'en';
+  el.result.setAttribute('dir', RTL_LANGUAGES.has(outputLang) ? 'rtl' : 'ltr');
+  el.result.setAttribute('lang', speechLang(outputLang));
 
   const events: CalendarEvent[] = [];
   const deadlineRows = e.deadlines
@@ -375,7 +462,7 @@ function renderResult(e: LetterExplanation, route: ExplainRoute): void {
 
   replaceChildren(
     el.result,
-    h('div', { class: `urgency urgency-${e.urgency}` }, urgencyLabel(e.urgency)),
+    h('div', { class: 'result-head' }, h('span', { class: `urgency urgency-${e.urgency}` }, urgencyLabel(e.urgency)), readAloudButton(e, outputLang)),
     h('p', { class: 'meta' }, `${e.sender} · ${e.documentType}`),
     h('p', { class: 'summary' }, e.summary),
     deadlineRows.length
@@ -408,6 +495,7 @@ function renderResult(e: LetterExplanation, route: ExplainRoute): void {
       ? h('section', {}, h('h3', {}, 'Official terms'), h('dl', { class: 'glossary' }, ...e.glossary.flatMap((g) => [h('dt', { lang: 'de' }, g.term), h('dd', {}, g.explanation)])))
       : null,
     e.caveats.length ? h('section', {}, h('h3', {}, 'Please note'), h('ul', { class: 'plain caveats' }, ...e.caveats.map((c) => h('li', {}, c)))) : null,
+    route === 'cloud' && isCloudConfigured() ? replySection() : null,
     h(
       'p',
       { class: 'muted small route-note' },
@@ -417,6 +505,87 @@ function renderResult(e: LetterExplanation, route: ExplainRoute): void {
     ),
   );
   el.stepResult.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  byId('h-result').focus({ preventScroll: true });
+}
+
+function readAloudButton(e: LetterExplanation, langCode: string): HTMLButtonElement {
+  const button = h('button', { type: 'button', class: 'secondary small-button', disabled: true }, 'Read aloud');
+  const text = [e.summary, ...e.actions.map((a) => `${a.title}. ${a.detail}`)].join('\n');
+  let speaking = false;
+  void findLocalVoice(langCode).then((voice) => {
+    if (!voice) {
+      button.title = 'No on-device voice for this language is installed, so read-aloud is off (cloud voices are never used).';
+      button.textContent = 'Read aloud unavailable';
+      return;
+    }
+    button.disabled = false;
+    button.title = `On-device voice: ${voice.name}`;
+    button.addEventListener('click', () => {
+      if (speaking) {
+        stopSpeaking();
+        return;
+      }
+      speaking = true;
+      button.textContent = 'Stop';
+      speak(text, voice, () => {
+        speaking = false;
+        button.textContent = 'Read aloud';
+      });
+    });
+  });
+  return button;
+}
+
+function replySection(): HTMLElement {
+  const kind = h('select', { id: 'reply-kind' }, ...REPLY_KINDS.map((k) => h('option', { value: k.id }, k.label)));
+  const note = h('textarea', { id: 'reply-note', rows: 3, placeholder: 'Optional: your reason, e.g. "I am waiting for a document from my employer." Personal data is removed before sending.' });
+  const output = h('div', { class: 'reply-output', 'aria-live': 'polite' });
+  const button = h('button', { type: 'button', class: 'secondary' }, 'Draft reply');
+  button.addEventListener('click', async () => {
+    if (state.busy || !state.redaction) return;
+    showError(null);
+    button.disabled = true;
+    button.textContent = 'Drafting…';
+    try {
+      const draft = await draftReply(
+        state.text,
+        note.value,
+        kind.value as ReplyKind,
+        currentLanguage(),
+        { modelDetections: state.modelDetections, customTerms: state.customTerms, keep: state.keep },
+        ledger,
+      );
+      const letter = formatReply(draft);
+      replaceChildren(
+        output,
+        h('p', { class: 'muted small' }, 'Replace [IHR NAME] with your name, add your address, and read it carefully before sending.'),
+        h('pre', { class: 'letter', lang: 'de' }, letter),
+        draft.translation ? h('details', {}, h('summary', {}, 'Translation'), h('p', { lang: speechLang(currentLanguage()) }, draft.translation)) : null,
+        h(
+          'div',
+          { class: 'row' },
+          h('button', { type: 'button', class: 'secondary', onClick: () => void navigator.clipboard.writeText(letter) }, 'Copy'),
+          h('button', { type: 'button', class: 'secondary', onClick: () => download('briefsafe-reply.txt', letter, 'text/plain;charset=utf-8') }, 'Download .txt'),
+        ),
+      );
+    } catch (err) {
+      showError(errorMessage(err));
+    } finally {
+      button.disabled = false;
+      button.textContent = 'Draft reply';
+    }
+  });
+  return h(
+    'section',
+    { class: 'reply' },
+    h('h3', {}, 'Reply to this letter'),
+    h('p', { class: 'muted small' }, 'Procedural replies only. For objections or appeals, get advice from a counselling service.'),
+    h('div', { class: 'row' }, h('label', { for: 'reply-kind' }, 'I want to'), kind),
+    h('label', { for: 'reply-note', class: 'small' }, 'Your note (optional)'),
+    note,
+    button,
+    output,
+  );
 }
 
 /* ----------------------------------------------------------------- ledger */
@@ -494,6 +663,12 @@ function init(): void {
   });
 
   el.usePaste.addEventListener('click', () => void loadText(el.pasteInput.value));
+  el.viewHighlightBtn.addEventListener('click', () => setView(false));
+  el.viewSplitBtn.addEventListener('click', () => setView(true));
+  for (const pane of [el.splitOriginal, el.splitRedacted]) {
+    pane.addEventListener('mouseover', linkPlaceholders);
+    pane.addEventListener('mouseout', linkPlaceholders);
+  }
   el.customForm.addEventListener('submit', (event) => {
     event.preventDefault();
     const term = el.customTerm.value.trim();
@@ -513,10 +688,13 @@ function init(): void {
   el.explain.addEventListener('click', () => void runExplain());
   el.exportLedger.addEventListener('click', () => download('briefsafe-privacy-ledger.json', ledger.toJson(), 'application/json'));
   el.reset.addEventListener('click', () => {
+    loadGeneration++;
     Object.assign(state, { text: '', modelDetections: [], customTerms: [], keep: new Set<string>(), redaction: null, deadlines: [] });
     el.pasteInput.value = '';
+    el.triage.hidden = true;
     el.stepReview.hidden = true;
     el.stepExplain.hidden = true;
+    stopSpeaking();
     el.stepResult.hidden = true;
     ledger.clear();
     showError(null);
@@ -539,6 +717,11 @@ function init(): void {
   refreshCloudStatus();
   refreshNetworkStatus();
   void refreshDeviceStatus();
+
+  // Installable, offline-capable app shell (production builds only).
+  if ('serviceWorker' in navigator && import.meta.env.PROD) {
+    navigator.serviceWorker.register('/sw.js').catch((err: unknown) => console.warn('[BriefSafe] Service worker not registered', err));
+  }
 }
 
 init();

@@ -32,6 +32,8 @@ export interface Models {
   onDeviceEntities: GenerativeModel;
   /** Cloud model for redacted text only. */
   cloud: GenerativeModel;
+  /** Cloud model for reply drafts (redacted text only). */
+  cloudReply: GenerativeModel;
   cloudModelName: string;
 }
 
@@ -76,6 +78,14 @@ const explanationSchema = Schema.object({
   },
 });
 
+const replySchema = Schema.object({
+  properties: {
+    subject: Schema.string({ description: 'German subject line' }),
+    german: Schema.string({ description: 'Formal German letter body' }),
+    translation: Schema.string({ description: "Translation of the body into the user's language" }),
+  },
+});
+
 function initAppCheck(firebaseApp: FirebaseApp): void {
   if (config.appCheckDebugToken !== null) {
     (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: string | boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN =
@@ -115,6 +125,13 @@ export function getModels(): Models {
           responseSchema: explanationSchema,
           temperature: 0.2,
         },
+      },
+    }),
+    cloudReply: getGenerativeModel(ai, {
+      mode: InferenceMode.ONLY_IN_CLOUD,
+      inCloudParams: {
+        model: config.cloudModel,
+        generationConfig: { responseMimeType: 'application/json', responseSchema: replySchema, temperature: 0.3 },
       },
     }),
     cloudModelName: config.cloudModel,

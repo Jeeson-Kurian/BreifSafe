@@ -181,3 +181,35 @@ body[aria-busy] { cursor: progress; }
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; }
 }
+
+/* Quick look */
+.triage { border-left: 4px solid var(--brand-2); }
+.triage-row { display: flex; gap: 0.7rem; align-items: center; flex-wrap: wrap; }
+.pill { font-size: 0.72rem; font-weight: 500; background: var(--accent); color: var(--muted); border-radius: 999px; padding: 0.15rem 0.6rem; }
+.pill.device { color: var(--ok); }
+.gist { font-size: 1rem; }
+
+/* Preview modes */
+.view-switch { display: inline-flex; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; margin: 0.4rem 0 0.8rem; }
+.segment { background: var(--surface); color: var(--muted); border-radius: 0; border: none; padding: 0.45rem 0.9rem; font-size: 0.88rem; }
+.segment[aria-pressed='true'] { background: var(--brand); color: var(--surface); }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+@media (max-width: 720px) { .split { grid-template-columns: 1fr; } }
+.split figure { margin: 0; min-width: 0; }
+.split figcaption { font-size: 0.8rem; font-weight: 600; color: var(--muted); margin-bottom: 0.3rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.letter.cloud { border-color: var(--cloud); }
+.ph {
+  background: var(--accent); color: var(--cloud); border: 1px solid var(--cloud); border-radius: 4px; padding: 0 3px;
+  animation: ph-in 0.5s ease-out both;
+}
+@keyframes ph-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
+.linked { outline: 2px solid var(--brand-2); outline-offset: 1px; }
+
+/* Result extras */
+.result-head { display: flex; justify-content: space-between; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+.small-button { padding: 0.35rem 0.8rem; font-size: 0.85rem; }
+.reply { border-top: 1px solid var(--border); margin-top: 1.2rem; padding-top: 0.4rem; }
+.reply textarea { margin-top: 0.3rem; }
+.reply-output:not(:empty) { margin-top: 0.8rem; }
+#h-result:focus { outline: none; }
+@media (prefers-reduced-motion: reduce) { .ph { animation: none; } }

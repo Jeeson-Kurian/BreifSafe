@@ -6,6 +6,8 @@
     <meta name="description" content="BriefSafe explains German official letters in your language. Personal data is removed on your device before anything reaches the cloud." />
     <meta name="theme-color" content="#0f3d3e" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <title>BriefSafe – understand official letters, keep your data</title>
   </head>
   <body>
@@ -55,11 +57,32 @@
           </div>
         </section>
 
+        <section class="card triage" id="triage" aria-labelledby="h-triage" aria-live="polite" hidden>
+          <h2 id="h-triage">Quick look <span class="pill">before anything is sent</span></h2>
+          <div id="triage-body"></div>
+        </section>
+
         <section class="card" id="step-review" aria-labelledby="h-review" hidden>
           <h2 id="h-review"><span class="step">2</span> Check what stays private</h2>
           <p class="muted" id="review-summary" aria-live="polite"></p>
-          <div class="legend"><mark class="redacted">highlighted</mark> = replaced before anything leaves this device</div>
-          <pre class="letter" id="letter-preview" tabindex="0" aria-label="Letter with redactions highlighted"></pre>
+          <div class="view-switch" role="group" aria-label="Preview mode">
+            <button type="button" class="segment" id="btn-view-highlight" aria-pressed="true">Highlighted letter</button>
+            <button type="button" class="segment" id="btn-view-split" aria-pressed="false">You see vs. cloud sees</button>
+          </div>
+          <div id="view-highlight">
+            <div class="legend"><mark class="redacted">highlighted</mark> = replaced before anything leaves this device</div>
+            <pre class="letter" id="letter-preview" tabindex="0" aria-label="Letter with redactions highlighted"></pre>
+          </div>
+          <div id="view-split" class="split" hidden>
+            <figure>
+              <figcaption>On your device</figcaption>
+              <pre class="letter" id="split-original" tabindex="0" aria-label="Original letter, stays on this device"></pre>
+            </figure>
+            <figure>
+              <figcaption>What the cloud receives</figcaption>
+              <pre class="letter cloud" id="split-redacted" tabindex="0" aria-label="Redacted text that would be sent"></pre>
+            </figure>
+          </div>
           <h3>Detected personal data</h3>
           <p class="muted small">Untick an item to keep it visible to the AI. IBANs, tax and social security numbers, phone numbers, e-mails and birth dates are always removed.</p>
           <ul class="detections" id="detection-list"></ul>
@@ -86,7 +109,7 @@
         </section>
 
         <section class="card" id="step-result" aria-labelledby="h-result" hidden>
-          <h2 id="h-result"><span class="step">4</span> What this letter means</h2>
+          <h2 id="h-result" tabindex="-1"><span class="step">4</span> What this letter means</h2>
           <div id="result"></div>
         </section>
 
@@ -98,7 +121,7 @@
         <p class="ledger-total" id="ledger-total">Nothing has left this device.</p>
         <ol class="ledger-list" id="ledger-list"></ol>
         <div class="ledger-actions">
-          <button type="button" class="secondary" id="btn-export-ledger">Export ledger</button>
+          <button type="button" class="secondary" id="btn-export-ledger">Download privacy receipt</button>
           <button type="button" class="link-button" id="btn-reset">Start over</button>
         </div>
       </aside>

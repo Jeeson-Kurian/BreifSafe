@@ -8,18 +8,23 @@
  *   4. explain   redacted text -> explanation        cloud (online) / on-device (offline)
  *   5. rehydrate placeholders -> original values     local
  */
+import type { GenerativeModel } from 'firebase/ai';
 import {
   buildCloudPrompt,
   buildEntityPrompt,
   buildOnDeviceExplainPrompt,
   chunkText,
   entitiesToDetections,
+  languageLabel,
   normaliseExplanation,
   rehydrateExplanation,
 } from '../core/explanation.ts';
+import { enforceIntegrity, integrityRetryNote, mapStrings, neutraliseUnknown } from '../core/integrity.ts';
 import { extractJson } from '../core/json.ts';
 import type { PrivacyLedger } from '../core/ledger.ts';
-import { redact, residualHighRisk, type RedactOptions } from '../core/redactor.ts';
+import { redact, rehydrate, residualHighRisk, type RedactOptions } from '../core/redactor.ts';
+import { buildReplyPrompt, normaliseReply, type ReplyDraft, type ReplyKind } from '../core/reply.ts';
+import { buildGistPrompt, cleanGist } from '../core/triage.ts';
 import type { Detection, LetterExplanation, RedactionResult } from '../core/types.ts';
 import { getModels } from './firebase.ts';
 import { recogniseText, type OcrEngine } from './ocr.ts';
@@ -83,6 +88,40 @@ export interface ExplainResult {
   explanation: LetterExplanation;
 }
 
+/**
+ * Calls the cloud model with a redacted payload, enforcing the placeholder
+ * contract: harmless variants are repaired, invented placeholders trigger one
+ * retry with a stricter note, anything still unknown is neutralised.
+ */
+async function cloudJson<T>(
+  step: string,
+  payload: string,
+  model: GenerativeModel,
+  modelName: string,
+  mapping: Readonly<Record<string, string>>,
+  normalise: (parsed: unknown) => T,
+  ledger: PrivacyLedger,
+): Promise<{ value: T; note: string }> {
+  let attemptPayload = payload;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    // Recorded before the call: the ledger reflects what was sent even if the request fails.
+    await ledger.record({ step: attempt === 1 ? step : `${step} (retry)`, route: 'cloud', model: `${modelName} (ONLY_IN_CLOUD)`, payload: attemptPayload });
+    const result = await model.generateContent(attemptPayload);
+    const checked = enforceIntegrity(normalise(extractJson(result.response.text())), mapping);
+    if (checked.unknown.length === 0) {
+      return { value: checked.value, note: `Placeholder check passed (${checked.repairs} repaired).` };
+    }
+    if (attempt === 2) {
+      return {
+        value: mapStrings(checked.value, (s) => neutraliseUnknown(s, checked.unknown)),
+        note: `Placeholder check: ${checked.unknown.length} unknown token(s) removed after retry.`,
+      };
+    }
+    attemptPayload = payload + integrityRetryNote(checked.unknown, mapping);
+  }
+  throw new Error('unreachable');
+}
+
 export async function explainLetter(
   redaction: RedactionResult,
   languageCode: string,
@@ -98,11 +137,9 @@ export async function explainLetter(
 
   if (!offline) {
     const payload = buildCloudPrompt(redaction.redactedText, languageCode, today);
-    // Recorded before the call: the ledger reflects what was sent even if the request fails.
-    await ledger.record({ step: 'Explain', route: 'cloud', model: `${models.cloudModelName} (ONLY_IN_CLOUD)`, payload });
-    const result = await models.cloud.generateContent(payload);
-    const explanation = normaliseExplanation(extractJson(result.response.text()));
-    return { route: 'cloud', explanation: rehydrateExplanation(explanation, redaction.mapping) };
+    const { value, note } = await cloudJson('Explain', payload, models.cloud, models.cloudModelName, redaction.mapping, normaliseExplanation, ledger);
+    await ledger.record({ step: 'Rehydrate', route: 'local', note });
+    return { route: 'cloud', explanation: rehydrateExplanation(value, redaction.mapping) };
   }
 
   const result = await models.onDevice.generateContent(buildOnDeviceExplainPrompt(redaction.redactedText));
@@ -112,6 +149,45 @@ export async function explainLetter(
     model: 'Gemini Nano (ONLY_ON_DEVICE)',
     note: 'No network: short English summary generated on this device.',
   });
-  const explanation = normaliseExplanation(extractJson(result.response.text()));
+  const checked = enforceIntegrity(normaliseExplanation(extractJson(result.response.text())), redaction.mapping);
+  const explanation = mapStrings(checked.value, (s) => neutraliseUnknown(s, checked.unknown));
   return { route: 'on-device', explanation: rehydrateExplanation(explanation, redaction.mapping) };
+}
+
+/** One-sentence gist from Gemini Nano. Raw text stays on the device. */
+export async function quickGist(text: string, ledger: PrivacyLedger): Promise<string> {
+  const { onDevice } = getModels();
+  const result = await onDevice.generateContent(buildGistPrompt(text));
+  await ledger.record({ step: 'Quick look (AI)', route: 'on-device', model: 'Gemini Nano (ONLY_ON_DEVICE)' });
+  return cleanGist(result.response.text());
+}
+
+const NOTE_SEPARATOR = '\n\n<<<BRIEFSAFE_USER_NOTE>>>\n\n';
+
+/**
+ * Drafts a German reply. The user's note is redacted together with the letter,
+ * so a name typed into the note gets the same placeholder as in the letter.
+ */
+export async function draftReply(
+  letter: string,
+  note: string,
+  kind: ReplyKind,
+  languageCode: string,
+  redactOptions: RedactOptions,
+  ledger: PrivacyLedger,
+): Promise<ReplyDraft> {
+  const combined = redact(letter + NOTE_SEPARATOR + note.trim(), redactOptions);
+  const [redactedLetter = '', redactedNote = ''] = combined.redactedText.split(NOTE_SEPARATOR);
+  const residual = residualHighRisk(combined.redactedText);
+  if (residual.length > 0) throw new SendGateError(residual);
+
+  const models = getModels();
+  const payload = buildReplyPrompt(redactedLetter, kind, redactedNote, languageLabel(languageCode));
+  const { value, note: integrityNote } = await cloudJson('Draft reply', payload, models.cloudReply, models.cloudModelName, combined.mapping, normaliseReply, ledger);
+  await ledger.record({ step: 'Rehydrate reply', route: 'local', note: integrityNote });
+  return {
+    subject: rehydrate(value.subject, combined.mapping),
+    german: rehydrate(value.german, combined.mapping),
+    translation: rehydrate(value.translation, combined.mapping),
+  };
 }
