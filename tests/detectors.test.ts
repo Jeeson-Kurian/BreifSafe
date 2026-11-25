@@ -136,3 +136,23 @@ describe('names and dates of birth', () => {
     assert.deepEqual(texts(detectDatesOfBirth('Geburtsdatum: 1.2.1997')), ['1.2.1997']);
   });
 });
+
+describe('patterns found by the evaluation harness', () => {
+  it('finds unlabelled Austrian and German mobile numbers but not landlines or amounts', () => {
+    assert.deepEqual(texts(detectContacts('Mobil erreichbar unter 0664 1234567, Handy des Hausmeisters 0171 2345678.')), ['0664 1234567', '0171 2345678']);
+    assert.deepEqual(detectContacts('Betrag 0,664 und Zimmer 0463'), []);
+  });
+
+  it('finds names introduced by relationship or party cues', () => {
+    const text = 'Ihr Kind Emil fehlte. Ihre Tochter Lea Huber auch. Die klagende Partei Daniel Haddad fordert …';
+    assert.deepEqual(texts(detectStructuralNames(text)), ['Emil', 'Lea Huber', 'Daniel Haddad']);
+  });
+
+  it('does not treat a lower-case word after a cue as a name', () => {
+    assert.deepEqual(detectStructuralNames('Ihr Kind hat gefehlt.'), []);
+  });
+
+  it('reads Jobcenter BG numbers', () => {
+    assert.deepEqual(texts(detectLabelledIdentifiers('BG-Nummer: 48463BG0445371')), ['48463BG0445371']);
+  });
+});

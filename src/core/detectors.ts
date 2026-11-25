@@ -94,7 +94,7 @@ const LABELS: ReadonlyArray<[EntityKind, readonly string[]]> = [
     'Polizzennummer', 'Polizze', 'Policennummer', 'Zahlungsreferenz', 'Verwendungszweck',
     'Mandatsreferenz', 'Gläubiger-ID', 'Personenkennzahl', 'Matrikelnummer', 'Antragsnummer',
     'Fallnummer', 'Zählpunkt', 'Zählernummer', 'Kontonummer', 'Konto-Nr.', 'Ihr Zeichen', 'Unser Zeichen',
-    'Personalnummer', 'Ausweisnummer', 'Passnummer', 'Reisepassnummer', 'Kfz-Kennzeichen',
+    'Personalnummer', 'BG-Nummer', 'BG-Nr.', 'Nummer der Bedarfsgemeinschaft', 'Ausweisnummer', 'Passnummer', 'Reisepassnummer', 'Kfz-Kennzeichen',
     'Amtliches Kennzeichen', 'Kennzeichen',
   ]],
 ];
@@ -182,6 +182,8 @@ export function detectContacts(text: string): Detection[] {
     ...collect(text, /(?<![\w+])(?:\+|00)(?:43|49|41|39|36|420|421|386)[ /-]?(?:\(0\))?[ /-]?\d{1,5}(?:[ /-]?\d{2,}){1,4}/dg, 'PHONE'),
     // Labelled national numbers: "Tel.: 0463 2700-1234"
     ...collect(text, /(?:Tel(?:efon)?|Fax|Mobil|Handy|Telefax|Rufnummer)\.?(?:\s*(?:Nr\.?|nummer))?\s*:?\s*(0\d{1,5}(?:[ /-]?\d{2,}){1,4})/dgi, 'PHONE', 1),
+    // Unlabelled mobile numbers: Austrian 0650–0699, German 015x/016x/017x.
+    ...collect(text, /(?<![\d,.])0(?:6[5-9]\d|1[5-7]\d{1,2})[ /-]?\d{3,4}[ -]?\d{2,5}(?!\d|,\d)/dg, 'PHONE'),
   ];
 }
 
@@ -240,6 +242,16 @@ export function detectStructuralNames(text: string): Detection[] {
     ...collect(text, new RegExp(`Sehr geehrte[rs]?[ \\t]+(?:Frau|Herrn?)[ \\t]+${TITLES}${nameGroup}`, 'dgu'), 'PERSON', 1),
     // "Frau Mag. Petra Hollmann", and address blocks where the name follows "Herrn" on the next line.
     ...collect(text, new RegExp(`(?<![${LOWER}${UPPER}])(?:Frau|Herrn?)[ \\t]*\\n?[ \\t]*${TITLES}${nameGroup}`, 'dgu'), 'PERSON', 1),
+    // Relationship and party cues: "Ihr Kind Emil", "Ihre Tochter Lea", "die klagende Partei Daniel Haddad"
+    ...collect(
+      text,
+      new RegExp(
+        `(?:Ihr(?:e|es|em|en|er)?[ \\t]+(?:Kind(?:es)?|Sohn(?:es)?|Tochter|Ehefrau|Ehemann|Ehegatt(?:e|in|en)|Partner(?:in)?|Lebensgefährt(?:e|in)|Mitbewohner(?:in)?|Enkel(?:in|kind)?)|(?:klagende|beklagte|betreibende|verpflichtete|antragstellende)[ \\t]+Partei)[ \\t,]+(?:(?:Frau|Herrn?)[ \\t]+)?${TITLES}${nameGroup}`,
+        'dgu',
+      ),
+      'PERSON',
+      1,
+    ),
     // Signatures: "i.A. Thomas Gruber", "i.V. Dr. Anna Berger", "gez. Maria Huber"
     ...collect(text, new RegExp(`(?:i\\.[ \\t]?A\\.|i\\.[ \\t]?V\\.|gez\\.)[ \\t]+${TITLES}${nameGroup}`, 'dgu'), 'PERSON', 1),
     ...collect(
