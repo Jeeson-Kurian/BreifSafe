@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.0 – 2026-11
+
+- Quick look: rule-based letter type, urgency and next deadline, plus an on-device Gemini Nano gist
+- "You see vs. the cloud sees" split view with linked placeholders
+- Placeholder contract: repair, single retry, neutralisation of invented placeholders
+- Reply drafting (extension, instalments, question, documents enclosed) with joint redaction of the user's note
+- Read-aloud with on-device voices only
+- Installable PWA with offline app shell
+- Redaction evaluation harness (400 labelled letters) with CI quality gates; found and fixed unlabelled mobile numbers, BG numbers and relationship-cued names
+- Privacy receipt download
+
 ## 1.0.0 – 2026-11
 
 First public release for #BuildHybridAI 2026.

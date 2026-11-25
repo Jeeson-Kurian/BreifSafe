@@ -4,14 +4,20 @@
 Every month, people in Austria and Germany receive letters they cannot fully read: tax requests, fines, insurance reminders. Each has a deadline, and each is full of the most sensitive data they own. Asking a chatbot means uploading all of it. We wanted the understanding without the exposure.
 
 ## What it does
-BriefSafe reads a photo of a German official letter, removes names, addresses, IBANs, tax and social security numbers on the device, and only then asks Gemini in the cloud to explain it in one of 12 languages. Your data is put back into the answer locally. Deadlines are checked against the letter, exported to your calendar, and every step is shown in a privacy ledger. Offline, Gemini Nano explains the letter on the device.
+BriefSafe reads a photo of a German official letter and, before anything is sent, gives a quick look: what kind of letter it is, how urgent, and the next deadline. It removes names, addresses, IBANs, tax and social security numbers on the device and shows, side by side, what you see and what the cloud will receive. Only then does Gemini in the cloud explain the letter in one of 12 languages and, if you want, draft a formal German reply. Your data is put back into the answer locally. Deadlines are checked against the letter and exported to your calendar, every step is listed in a privacy receipt, and with no network Gemini Nano explains the letter on the device.
 
 ## How we built it
 - Firebase AI Logic hybrid inference on Web (Chrome): `ONLY_ON_DEVICE` (Gemini Nano) for every step that sees raw text, `ONLY_IN_CLOUD` for the explanation of redacted text, explicit routing for the offline path.
 - A rule engine with checksum validation (IBAN mod-97, Austrian SVNR, German Steuer-ID) plus Gemini Nano entity hints constrained by a JSON schema.
 - A send gate that re-scans the payload before every cloud call, and a ledger that records the exact payload and its SHA-256.
 - A deterministic German date and period parser that grounds every model deadline.
-- TypeScript, Vite, Tesseract.js, Firebase Hosting, App Check. Unit tests on Node's built-in runner, CI on GitHub Actions.
+- A placeholder contract that repairs, retries or neutralises any placeholder the cloud model alters.
+- An evaluation harness with 400 labelled fictional letters and CI quality gates (100 % of high-risk identifiers protected; 96.9 % of all items with rules alone, as a regression test).
+- TypeScript, Vite, Tesseract.js, Firebase Hosting, App Check, installable PWA. Unit tests on Node's built-in runner, CI on GitHub Actions.
+
+## Accomplishments
+- The evaluation found real gaps (unlabelled mobile numbers, Jobcenter numbers, names after "Ihr Kind") that unit tests had missed; all fixed and now guarded by CI.
+- <add user-study results here: number of people, time and comprehension with/without, trust score>
 
 ## Challenges
 - `PREFER_ON_DEVICE` would silently send raw text to the cloud when Nano is missing, so we made routing explicit and fail-closed.

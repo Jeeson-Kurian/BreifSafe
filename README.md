@@ -1,64 +1,70 @@
 # BriefSafe
 
-**Understand official German letters in your language, without handing your personal data to the cloud.**
+**The cloud understands your letter. Only your device knows who you are.**
 
-BriefSafe reads a photo of a letter from the tax office, the municipality, an insurer or a landlord and explains it: what it is, what you have to do, and by when. Names, addresses, IBANs, tax and social security numbers are removed **on your device** first. Only the redacted text goes to Gemini in the cloud, and your data is put back into the answer locally.
+BriefSafe explains official German letters (tax office, municipality, insurer, landlord, court) in your language and helps you answer them. Names, addresses, IBANs, tax and social security numbers are removed **on your device** first. Only the redacted text reaches Gemini in the cloud, and your data is put back into the answer locally.
 
-> Built for **#BuildHybridAI 2026** (Firebase AI Logic hybrid inference, Web/Chrome).
+> Built for **#BuildHybridAI 2026** · Firebase AI Logic hybrid inference · Web (Chrome)
 
 [![CI](https://github.com/Jeeson-Kurian/BreifSafe/actions/workflows/ci.yml/badge.svg)](https://github.com/Jeeson-Kurian/BreifSafe/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
+**Scan → protect → understand → act**
+
+| | |
+|---|---|
+| **Quick look** before anything is sent | Letter type, urgency and next deadline from rules; a one-line gist from Gemini Nano on the device |
+| **You see vs. the cloud sees** | Side-by-side view of the letter and the exact payload, every item linked to its placeholder |
+| **Explanation in 12 languages** | Summary, steps, amounts, official terms, caveats; read aloud with on-device voices |
+| **Deadlines you can trust** | Every AI date checked against the letter, marked *Found in letter* or *Inferred by AI*; calendar export |
+| **Reply drafting** | Formal German reply (extension, instalments, question, documents enclosed), written in the cloud from placeholders, completed on the device |
+| **Privacy receipt** | Every step, where it ran, the exact characters sent and their SHA-256 |
+| **Offline** | Installable app; Gemini Nano explains the letter with no network |
+
 ---
 
-## Why this exists
+## The problem
 
-Millions of people in Austria and Germany get official letters in a language they are still learning. The letters matter: a missed *Einspruchsfrist* makes a fine final, a missed request from the *Finanzamt* costs a refund, a missed payment reminder ends in fees.
+On 1 January 2026, 1,881,309 people with a foreign citizenship lived in Austria, 20.4 % of the population ([Statistik Austria](https://www.statistik.at/fileadmin/announcement/2026/08/20260629Demographie.pdf)). At the end of 2025, about 14.07 million foreign nationals were registered in Germany ([Destatis, Ausländerzentralregister](https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Bevoelkerung/Migration-Integration/auslaenderstatistik-stichtag.html)). Many of them receive official letters in a language they are still learning. These letters have deadlines: a missed objection period makes a fine final, a missed document request costs a tax refund, an ignored reminder turns into fees.
 
-The obvious fix, pasting the letter into a chatbot, means uploading a document full of the most sensitive data a person has: full name, home address, bank account, tax ID, social security number, date of birth. Under GDPR, and for anyone who has had their identity misused, that is a real cost.
+Pasting the letter into a chatbot works, but it uploads the most sensitive data a person has: full name, home address, bank account, tax ID, social security number, date of birth, children's names.
 
-BriefSafe splits the work so that neither side has to compromise:
+## How the hybrid split works
 
-| Step | Where it runs | Sees personal data? |
-|---|---|---|
-| Read the photo (OCR) | Browser (Tesseract WASM) or Gemini Nano, `ONLY_ON_DEVICE` | Yes, never leaves the tab |
-| Find personal data | Rule engine + Gemini Nano, `ONLY_ON_DEVICE` | Yes, never leaves the tab |
-| Redact + send gate | Browser | Yes, never leaves the tab |
-| Explain, translate, extract deadlines | Gemini, `ONLY_IN_CLOUD` | **No**, placeholders only |
-| Put your data back in | Browser | Yes, never leaves the tab |
-| Offline fallback | Gemini Nano, `ONLY_ON_DEVICE` | Redacted text only |
+| Step | Runs | Firebase AI Logic mode | Sees personal data? |
+|---|---|---|---|
+| Read photo | Tesseract WASM, or Gemini Nano | `ONLY_ON_DEVICE` | Yes, never leaves the tab |
+| Quick look | Rules + Gemini Nano | `ONLY_ON_DEVICE` | Yes, never leaves the tab |
+| Find personal data | Rules + Gemini Nano | `ONLY_ON_DEVICE` | Yes, never leaves the tab |
+| Redact, send gate | Browser | — | Yes, never leaves the tab |
+| Explain, translate, draft reply | Gemini | `ONLY_IN_CLOUD` | **No, placeholders only** |
+| Placeholder check, rehydrate | Browser | — | Yes, never leaves the tab |
+| Offline explanation | Gemini Nano | `ONLY_ON_DEVICE` | Redacted text only |
 
-The hybrid split is the product, not a fallback: small on-device model for the privacy-critical work, large cloud model for the reasoning-heavy work, and a visible boundary between the two.
+Each model does what it is best at: the small on-device model handles everything that needs the raw letter, the large cloud model does the reasoning and language work on text that contains no identity.
 
-## Features
-
-- **On-device redaction you can audit.** Every detected item is highlighted in the letter and listed with its type and who found it (rule, Gemini Nano, or you). Low-risk items can be un-ticked; IBANs, tax/social security numbers, phone numbers, e-mails and birth dates are always removed.
-- **Send gate.** Before any cloud call, the high-risk detectors run again on the redacted payload. If anything is found, the request is blocked.
-- **Privacy ledger.** Every step is logged with where it ran. Cloud steps store the exact payload and its SHA-256, so the user can see character by character what left the device. Exportable as JSON.
-- **Plain-language explanation in 12 languages**, including Einfache Sprache, Turkish, Arabic, Ukrainian, BKS, Farsi, Hindi and Malayalam.
-- **Deadlines you can trust.** A deterministic parser finds dates and periods (*binnen zwei Wochen*, *bis spätestens 10.12.2026*) in the letter. Every deadline the model returns is marked either *Found in letter* or *Inferred by AI, check it*. One click exports them to your calendar (`.ics` with a 3-day reminder).
-- **Works offline.** Without a network, Gemini Nano gives a short explanation on the device.
-- **No account, no storage.** Nothing is persisted except the chosen output language.
-
-## How it works
+**Why explicit `ONLY_*` modes and not `PREFER_ON_DEVICE`?** `PREFER_*` falls back silently. For BriefSafe that would mean the raw letter *could* reach the cloud whenever Gemini Nano is missing. Raw-text steps therefore fail closed with `ONLY_ON_DEVICE`, and the app routes explicitly, so the privacy receipt states the true source of every call.
 
 ```mermaid
 flowchart LR
-    A[Photo or text] -->|Tesseract WASM / Gemini Nano| B[Raw text]
+    A[Photo or text] --> B[Raw text]
+    B --> T[Quick look<br/>rules + Nano]
     B --> C{Detect PII}
-    C -->|rules: IBAN mod-97, SVNR, Steuer-ID checksums, labels, addresses| D[Detections]
+    C -->|rules + checksums| D[Detections]
     C -->|Gemini Nano ONLY_ON_DEVICE| D
-    D --> E[Review and redact]
+    D --> E[Review: you see vs. cloud sees]
     E --> F{Send gate}
     F -->|blocked| E
-    F -->|online| G[Gemini ONLY_IN_CLOUD<br/>redacted text only]
+    F -->|online| G[Gemini ONLY_IN_CLOUD<br/>placeholders only]
     F -->|offline| H[Gemini Nano ONLY_ON_DEVICE]
-    G --> I[Rehydrate placeholders locally]
+    G --> I{Placeholder check<br/>repair / retry once}
     H --> I
-    I --> J[Explanation, deadlines, .ics]
+    I --> J[Rehydrate locally]
+    J --> K[Explanation · deadlines · reply · .ics]
     subgraph Device
       A
       B
+      T
       C
       D
       E
@@ -66,47 +72,70 @@ flowchart LR
       H
       I
       J
+      K
     end
 ```
 
-**Why explicit `ONLY_*` modes instead of `PREFER_ON_DEVICE`?** `PREFER_*` modes choose the source at runtime and fall back silently. That is the right default for most apps, but for BriefSafe it would mean the raw letter *could* reach the cloud whenever Gemini Nano is unavailable. Raw-text steps therefore use `ONLY_ON_DEVICE` (which fails closed), the explanation uses `ONLY_IN_CLOUD` on redacted text, and the app routes between them itself, so the ledger can state the source of every call with certainty.
+## Measured, not claimed
 
-More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/PRIVACY.md](docs/PRIVACY.md)
+`npm run eval` generates 400 fictional, labelled letters (8 letter types, 3,250 personal-data items with valid check digits) and runs the real redactor on them. CI fails if a gate is missed.
 
-## Quick start
+| Metric (rule engine only, without Gemini Nano) | Result | Gate |
+|---|---|---|
+| High-risk items fully protected (IBAN, tax/social security no., phone, e-mail, birth date) | 100 % | 100 % |
+| All personal-data items fully protected | 96.9 % | ≥ 90 % |
+| Non-personal characters redacted (over-redaction) | 3.3 % | ≤ 10 % |
 
-Requirements: Node.js 22.18+, Chrome 139+ on desktop for on-device AI.
+These letters come from templates written alongside the detectors, so read the numbers as a regression test, not as real-world accuracy. The known gap is names in running text without any cue ("Ihre Ansprechpartnerin ist …"); Gemini Nano and the review step exist for exactly those. Independent letters can be added to `eval/external/` (fictional) or `eval/private/` (real, git-ignored). Full report: [eval/REPORT.md](eval/REPORT.md).
+
+The evaluation has already found and fixed real gaps: unlabelled mobile numbers, Jobcenter BG numbers, and names introduced by "Ihr Kind" or "die klagende Partei".
+
+## Safeguards
+
+- **Send gate.** Before every cloud call, the high-risk detectors run again on the exact payload; any hit blocks the request.
+- **High-risk items cannot be un-redacted.** You can choose to show a case number to the AI, never an IBAN or an ID number.
+- **The model can add redactions, never invent or remove them.** Gemini Nano's suggestions only count if they literally occur in the letter.
+- **Placeholder contract.** If the cloud model alters a placeholder (`[Person_1]`, `PERSON 1`) it is repaired; if it invents one, the request is retried once with a stricter instruction, and anything still unknown is neutralised, so a wrong value can never be filled in.
+- **Grounded deadlines.** A deterministic German date and period parser checks every date the model returns.
+- **On-device voices only.** Read-aloud uses voices with `localService`; cloud voices are never used.
+- **No markup injection.** All letter and model text is rendered with `textContent`.
+
+Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/PRIVACY.md](docs/PRIVACY.md)
+
+## Try it in 60 seconds (for judges)
+
+1. Open the deployed app in desktop Chrome and click a **sample letter**. Rules, quick look and the review step work in any browser.
+2. Switch to **You see vs. cloud sees**, hover a highlighted name: its placeholder lights up on the right.
+3. Choose a language and click **Send redacted text to Gemini**. Open the **privacy receipt** on the right to see exactly what was sent.
+4. In the result, try **Add to calendar** and **Draft reply**.
+5. For the full on-device experience: enable `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, restart, click **Download** next to *On-device AI*, then tick **Simulate offline** and explain again.
+
+## Run it locally
+
+Requirements: Node.js 22.18+, Chrome 139+ on desktop for Gemini Nano.
 
 ```bash
 git clone https://github.com/Jeeson-Kurian/BreifSafe.git
 cd BreifSafe
 npm install
-cp .env.example .env.local   # fill in your Firebase web config (see below)
-npm run dev
+cp .env.example .env.local   # Firebase web config, see below
+npm run dev                  # http://localhost:5173
 ```
 
-Open http://localhost:5173 and click one of the sample letters.
-
-Without Firebase config the app runs in **local mode**: OCR, redaction, the review step and deadline detection all work; only the AI steps are disabled.
+Without Firebase config the app runs in **local mode**: OCR, quick look, redaction, review and deadline detection work; AI steps are disabled.
 
 ### Firebase setup
 
 1. Create a Firebase project and a **Web app**; copy its config into `.env.local`.
-2. In the console, open **AI Logic** and enable the **Gemini Developer API**.
-3. Open **App Check**, register the web app with **reCAPTCHA Enterprise** and put the site key in `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY`.
-4. For local development, start `npm run dev`, copy the debug token the SDK prints to the browser console, and add it under **App Check → Apps → Manage debug tokens**. Do not add `localhost` to the reCAPTCHA domains.
-
-### Enable Gemini Nano in Chrome
-
-1. Use Chrome 139 or newer on desktop with enough free disk space for the model.
-2. Open `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, set it to **Enabled**, restart Chrome.
-3. In BriefSafe, click **Download** next to *On-device AI* in the header. The status turns green when the model is ready.
+2. Open **AI Logic** in the console and enable the **Gemini Developer API**.
+3. Open **App Check**, register the web app with **reCAPTCHA Enterprise**, put the site key in `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY`.
+4. For local development, run `npm run dev`, copy the debug token the SDK prints in the browser console, and add it under **App Check → Apps → Manage debug tokens**.
 
 ### Deploy
 
 ```bash
 cp .firebaserc.example .firebaserc   # set your project id
-npm run deploy                        # builds and deploys to Firebase Hosting
+npm run deploy
 ```
 
 ## Scripts
@@ -114,55 +143,46 @@ npm run deploy                        # builds and deploys to Firebase Hosting
 | Command | What it does |
 |---|---|
 | `npm run dev` | Vite dev server |
-| `npm test` | Unit tests (Node's built-in test runner, no extra dependencies) |
-| `npm run typecheck` | Strict TypeScript check |
-| `npm run build` | Typecheck + production build to `dist/` |
+| `npm test` | Unit tests (Node's built-in runner) |
+| `npm run eval` | Redaction evaluation, writes `eval/REPORT.md` |
+| `npm run check` | Typecheck + tests + quality gates |
+| `npm run build` | Production build to `dist/` |
 | `npm run deploy` | Build + Firebase Hosting deploy |
 
 ## Project structure
 
 ```
-src/
-  core/          Pure, tested logic. No browser or network access.
-    detectors.ts   Rule-based PII detection for AT/DE letters
-    checksums.ts   IBAN mod-97, Austrian SVNR, German Steuer-ID validators
-    redactor.ts    Merge, placeholder, send gate, rehydration
-    deadlines.ts   German date and period parser, grounding check
-    explanation.ts Prompts, output schema validation
-    ledger.ts      Privacy ledger
-    ics.ts         RFC 5545 calendar export
-  ai/            Firebase AI Logic and browser AI integration
-    firebase.ts    App Check, ONLY_ON_DEVICE / ONLY_IN_CLOUD model handles
-    pipeline.ts    Orchestration, every step recorded in the ledger
-    ocr.ts         Tesseract.js and Gemini Nano multimodal OCR
-    device-model.ts  Gemini Nano availability and download
-  ui/            DOM helpers and labels
-  samples/       Fictional sample letters
-tests/           Unit tests for everything in src/core
-docs/            Architecture, privacy model, demo script
+src/core/        Pure, tested logic (no browser, no network)
+  detectors.ts     Rule-based PII detection for AT/DE letters
+  checksums.ts     IBAN mod-97, Austrian SVNR, German Steuer-ID
+  redactor.ts      Merge, placeholders, send gate, rehydration
+  integrity.ts     Placeholder contract: repair, detect, neutralise
+  triage.ts        Letter type, urgency, next deadline
+  deadlines.ts     German date and period parser, grounding
+  explanation.ts   Prompts and output validation
+  reply.ts         Reply drafting prompts and validation
+  ledger.ts        Privacy receipt
+  ics.ts           RFC 5545 calendar export
+src/ai/          Firebase AI Logic (ONLY_ON_DEVICE / ONLY_IN_CLOUD), OCR, pipeline
+src/ui/          DOM helpers, labels, on-device speech
+eval/            Labelled letter generator, evaluation and report
+tests/           Unit tests
+docs/            Architecture, privacy, demo script, user study kit, asset prompts
+public/          Icons, web manifest, service worker
 ```
-
-## Testing
-
-```bash
-npm test
-```
-
-The suite covers checksum validation, every detector (including edge cases such as IBANs followed by `BIC`, names with non-German letters, amounts that look like postcodes), placeholder consistency, the send gate on all sample letters, date and period parsing, `.ics` folding and escaping, and the ledger.
 
 ## Limitations
 
-- Redaction is a strong safeguard, not a guarantee. Unusual layouts can hide a name from both the rules and the model, which is why the review step exists and why the payload is shown before sending.
-- Relative deadlines are counted from the letter date. The legal start is often the delivery date, so BriefSafe shows the earliest plausible date and says so.
-- Gemini Nano runs only in desktop Chrome with the model downloaded. Other browsers get rule-based redaction and the cloud explanation.
-- BriefSafe gives general information, not legal advice.
+- Redaction is a strong safeguard, not a guarantee: unusual layouts can hide a name from rules and model alike. That is why the review step shows both the letter and the exact payload before anything is sent.
+- Relative deadlines are counted from the letter date; the legal start is often the delivery date. BriefSafe shows the earliest plausible date and says so.
+- Gemini Nano runs in desktop Chrome with the model downloaded. Phones and other browsers keep the full privacy guarantee (rules, send gate, review) but without on-device AI hints or the offline explanation.
+- Replies are procedural only. BriefSafe does not draft legal objections and is not legal advice.
 
 ## Roadmap
 
 - Android app with Gemini Nano through Firebase AI Logic
-- PDF letters (text layer extraction in the browser)
-- Reply drafting ("I'm asking for an extension"), written locally from a cloud template
-- Counselling-service directory per city
+- PDF letters (text layer read in the browser)
+- Local directory of free counselling services
 
 ## License
 

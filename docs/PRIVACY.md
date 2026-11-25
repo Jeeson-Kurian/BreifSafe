@@ -9,10 +9,12 @@
 | Redacted letter text + instructions | Only when you click **Send** and the send gate passes | Gemini via Firebase AI Logic |
 | Placeholder mapping (your real values) | Never | — |
 | Explanation from the model | Received, then rehydrated locally | — |
+| Your note for a reply draft | Only redacted, together with the letter, through the send gate | Gemini via Firebase AI Logic |
+| Read-aloud text | Never: only on-device voices (`localService`) are used | — |
 | Tesseract language data | Downloaded once (no letter data sent) | jsDelivr CDN |
 | App Check token | Yes, standard Firebase traffic | Firebase |
 
-Nothing is written to disk or to a server by BriefSafe. The only stored value is the preferred output language (`localStorage`).
+Nothing is written to disk or to a server by BriefSafe. The only stored value is the preferred output language (`localStorage`). The service worker caches the app's own files and the OCR engine for offline use; it never sees or stores letter content.
 
 ## Threat model
 
@@ -38,6 +40,8 @@ Nothing is written to disk or to a server by BriefSafe. The only stored value is
 | A high-risk item survives redaction | Send gate blocks the request and names the item type |
 | Offline, no Gemini Nano | Explanation unavailable; redaction and deadlines still work |
 | Model returns malformed JSON | Error shown, nothing retried with more data |
+| Model alters or invents a placeholder | Variants repaired; unknown tokens trigger one retry, then are replaced by `[…]` |
+| No on-device voice for the language | Read-aloud disabled for that language; cloud voices are never used |
 
 ## Verifying the claims yourself
 

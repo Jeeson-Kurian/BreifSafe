@@ -24,6 +24,7 @@ Everything that decides *what* is redacted, *what* is sent and *which* dates are
 | `onDevice` | `ONLY_ON_DEVICE` | raw text or image | OCR (optional), offline explanation |
 | `onDeviceEntities` | `ONLY_ON_DEVICE` + `responseConstraint` | raw text, chunked | name/address hints |
 | `cloud` | `ONLY_IN_CLOUD` + `responseSchema` | redacted text | explanation, translation, deadlines |
+| `cloudReply` | `ONLY_IN_CLOUD` + `responseSchema` | redacted letter + redacted note | reply drafts |
 
 `ONLY_ON_DEVICE` throws if Gemini Nano is unavailable. BriefSafe catches that and continues with rule-based redaction; it never retries the raw text in the cloud.
 
@@ -43,6 +44,27 @@ The router (`explainLetter` in `src/ai/pipeline.ts`) picks cloud when online and
 5. **Placeholders**: equal values get equal placeholders (`[PERSON_1]` everywhere), so the cloud model can still say "you, [PERSON_1], must…".
 6. **Send gate**: the high-risk detectors run again on the redacted payload. Any hit blocks the request.
 7. **Rehydration**: placeholders in the model's answer are replaced with the originals in the browser.
+
+## Placeholder contract (`integrity.ts`)
+
+Language models sometimes translate or re-format placeholders (`[PERSONA_1]` in Spanish, `PERSON 1`, `[Person_1]`). Every string in a cloud answer is checked:
+
+1. Harmless variants of an existing placeholder are repaired to the exact form. Lower-case words without brackets ("person 1") are never touched.
+2. Placeholder-like tokens that do not exist in the mapping are collected.
+3. If any exist, the request is retried once with an instruction listing the valid placeholders. The retry is a separate ledger entry.
+4. Anything still unknown after the retry is replaced by `[…]`, so no wrong value can ever be filled in.
+
+## Quick look (`triage.ts`)
+
+Runs as soon as the text is available, before the review step. German cue words classify the letter (court, fine, payment, documents, decision, appointment, information, in that order of severity); the deadline parser supplies the next date. Urgency is high for court matters or deadlines within 14 days. With Gemini Nano available, a one-sentence gist is added (`ONLY_ON_DEVICE`).
+
+## Reply drafting (`reply.ts`)
+
+The user's optional note is redacted *together with* the letter (joined by a separator, split afterwards), so a name typed into the note gets the same placeholder as in the letter and the send gate covers both. The model is told not to invent names, dates, amounts or numbers and to end with `[IHR NAME]`, which the user fills in. Only procedural replies are offered: extension, instalments, question, documents enclosed.
+
+## Evaluation (`eval/`)
+
+`generate.ts` builds labelled letters from eight templates with a seeded PRNG; identifiers carry valid check digits. `run.ts` redacts each letter and classifies every labelled item as protected, partial or missed, and measures over-redaction. CI enforces the gates. Independent letters can be added as JSON in `eval/external` (fictional) or `eval/private` (git-ignored).
 
 ## Deadline grounding
 
