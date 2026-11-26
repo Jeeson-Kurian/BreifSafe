@@ -14,8 +14,14 @@ interface DownloadProgressEvent extends Event {
 
 interface ChromeLanguageModel {
   availability(options?: Record<string, unknown>): Promise<Exclude<DeviceAvailability, 'unsupported'>>;
-  create(options?: { monitor?: (monitor: EventTarget) => void }): Promise<{ destroy(): void }>;
+  create(options?: Record<string, unknown> & { monitor?: (monitor: EventTarget) => void }): Promise<{ destroy(): void }>;
 }
+
+/** Same language declaration as the Firebase on-device models (German in, English out). */
+const LANGUAGE_OPTIONS = {
+  expectedInputs: [{ type: 'text', languages: ['de', 'en'] }],
+  expectedOutputs: [{ type: 'text', languages: ['en'] }],
+};
 
 function api(): ChromeLanguageModel | undefined {
   return (globalThis as { LanguageModel?: ChromeLanguageModel }).LanguageModel;
@@ -25,7 +31,7 @@ export async function getDeviceAvailability(): Promise<DeviceAvailability> {
   const lm = api();
   if (!lm) return 'unsupported';
   try {
-    return await lm.availability();
+    return await lm.availability(LANGUAGE_OPTIONS);
   } catch {
     return 'unavailable';
   }
@@ -39,7 +45,8 @@ export async function downloadDeviceModel(onProgress: (fraction: number) => void
   const lm = api();
   if (!lm) throw new Error('This browser has no built-in AI. Use Chrome 139+ on desktop.');
   const session = await lm.create({
-    monitor(monitor) {
+    ...LANGUAGE_OPTIONS,
+    monitor(monitor: EventTarget) {
       monitor.addEventListener('downloadprogress', (event) => {
         onProgress(Math.min(1, Math.max(0, (event as DownloadProgressEvent).loaded)));
       });

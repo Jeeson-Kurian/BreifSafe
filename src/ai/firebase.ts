@@ -102,6 +102,17 @@ function initAppCheck(firebaseApp: FirebaseApp): void {
   });
 }
 
+/**
+ * Chrome's Prompt API asks apps to declare languages up front: German letters
+ * in, English out (Gemini Nano writes only a few languages; cloud answers cover
+ * all of BriefSafe's output languages). Cast because the SDK's type for these
+ * Chrome options trails the browser API.
+ */
+const NANO_CREATE_OPTIONS = {
+  expectedInputs: [{ type: 'text', languages: ['de', 'en'] }],
+  expectedOutputs: [{ type: 'text', languages: ['en'] }],
+} as const;
+
 export function getModels(): Models {
   if (models) return models;
   if (!config.firebase) throw new Error('Firebase is not configured. Copy .env.example to .env.local.');
@@ -111,10 +122,13 @@ export function getModels(): Models {
   const ai = getAI(app, { backend: new GoogleAIBackend() });
 
   models = {
-    onDevice: getGenerativeModel(ai, { mode: InferenceMode.ONLY_ON_DEVICE }),
+    onDevice: getGenerativeModel(ai, {
+      mode: InferenceMode.ONLY_ON_DEVICE,
+      onDeviceParams: { createOptions: NANO_CREATE_OPTIONS as never },
+    }),
     onDeviceEntities: getGenerativeModel(ai, {
       mode: InferenceMode.ONLY_ON_DEVICE,
-      onDeviceParams: { promptOptions: { responseConstraint: ENTITY_JSON_SCHEMA } },
+      onDeviceParams: { createOptions: NANO_CREATE_OPTIONS as never, promptOptions: { responseConstraint: ENTITY_JSON_SCHEMA } },
     }),
     cloud: getGenerativeModel(ai, {
       mode: InferenceMode.ONLY_IN_CLOUD,

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.1 – 2026-11
+
+Fixes from the first live end-to-end run with Firebase AI Logic and Gemini Nano:
+
+- Sending is locked until the on-device name check has finished (it could previously be sent while Gemini Nano was still looking for names); the check now runs before the optional gist and times out after 60 s
+- Deadlines counted from a period ("binnen zwei Wochen") are marked "Calculated from the letter" instead of "Found in letter"; the cloud prompt now states the parsed letter date
+- The review summary counts only names Gemini Nano added beyond the rules
+- Reply drafts get the signature name filled in on the device (pre-filled from the address block, editable)
+- Offline results fall back to the rule-based letter type instead of "Unknown sender · Letter"
+- Clearer character counts: the ledger total includes the instructions sent with the letter
+- Gemini Nano sessions declare their input and output languages (German in, English out)
+
 ## 1.1.0 – 2026-11
 
 - Quick look: rule-based letter type, urgency and next deadline, plus an on-device Gemini Nano gist

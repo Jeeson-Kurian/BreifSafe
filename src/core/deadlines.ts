@@ -136,7 +136,22 @@ export function extractDeadlines(text: string): DeadlineCandidate[] {
 
 /** True when a model-reported date matches a date that is actually in the letter. */
 export function isGroundedDate(isoDate: string, text: string, candidates: readonly DeadlineCandidate[]): boolean {
-  return candidates.some((c) => c.date === isoDate) || findDates(text).some((d) => d.date === isoDate);
+  return deadlineGrounding(isoDate, text, candidates) !== 'inferred';
+}
+
+/**
+ * Where a date comes from, so the UI never overstates certainty:
+ *   - 'letter'     the date is written in the letter
+ *   - 'calculated' it follows from a period in the letter ("binnen zwei Wochen")
+ *                  counted from the letter date; the legal start may be delivery
+ *   - 'inferred'   neither: the model produced it, the user must check it
+ */
+export type DeadlineGrounding = 'letter' | 'calculated' | 'inferred';
+
+export function deadlineGrounding(isoDate: string, text: string, candidates: readonly DeadlineCandidate[]): DeadlineGrounding {
+  if (findDates(text).some((d) => d.date === isoDate)) return 'letter';
+  if (candidates.some((c) => c.date === isoDate)) return 'calculated';
+  return 'inferred';
 }
 
 /** Whole days from `today` to `isoDate` (negative when overdue). */

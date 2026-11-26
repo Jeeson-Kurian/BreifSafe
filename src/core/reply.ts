@@ -10,6 +10,7 @@
  * drafted: they can have consequences that need real advice.
  */
 import { asRecord, asString } from './json.ts';
+import type { Detection } from './types.ts';
 
 export const REPLY_KINDS = [
   {
@@ -75,7 +76,27 @@ export function normaliseReply(parsed: unknown): ReplyDraft {
   return { subject: asString(r.subject, 'Ihr Schreiben'), german, translation: asString(r.translation) };
 }
 
-/** Plain-text letter ready to paste into an e-mail or print. */
-export function formatReply(draft: ReplyDraft): string {
-  return `Betreff: ${draft.subject}\n\n${draft.german.trim()}\n`;
+export const SIGNATURE_PLACEHOLDER = '[IHR NAME]';
+
+/**
+ * Best guess at who the letter is addressed to: a detected name in the
+ * address block right after "Herrn" / "Frau" (optionally with a title).
+ * Runs on the device only; the guess is shown in an editable field.
+ */
+export function guessRecipientName(text: string, detections: readonly Pick<Detection, 'kind' | 'start' | 'end' | 'text'>[]): string {
+  const salutation = /(?:^|\n)\s*(?:Herrn?|Frau)\s*(?:\n\s*)?(?:(?:Dipl\.-Ing\.|Dr\.|Mag\.(?:a)?|DI|Ing\.|Prof\.)\s*)*$/u;
+  const names = detections.filter((d) => d.kind === 'PERSON').sort((a, b) => a.start - b.start);
+  for (const d of names) {
+    if (salutation.test(text.slice(Math.max(0, d.start - 60), d.start))) {
+      return d.text.replace(/^(?:(?:Dipl\.-Ing\.|Dr\.|Mag\.(?:a)?|DI|Ing\.|Prof\.)\s*)+/u, '').trim();
+    }
+  }
+  return '';
+}
+
+/** Plain-text letter ready to paste into an e-mail or print. The name is filled in on the device. */
+export function formatReply(draft: ReplyDraft, signatureName = ''): string {
+  const name = signatureName.trim();
+  const body = name ? draft.german.split(SIGNATURE_PLACEHOLDER).join(name) : draft.german;
+  return `Betreff: ${draft.subject}\n\n${body.trim()}\n`;
 }

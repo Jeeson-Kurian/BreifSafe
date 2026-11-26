@@ -4,6 +4,7 @@
  * Pure functions only: the Firebase calls live in src/ai, so everything here
  * is unit-tested without a browser or network.
  */
+import { findLetterDate } from './deadlines.ts';
 import { asArray, asRecord, asString } from './json.ts';
 import { rehydrate } from './redactor.ts';
 import type { Detection, EntityKind, LetterExplanation, Urgency } from './types.ts';
@@ -36,6 +37,9 @@ export const MAX_ON_DEVICE_CHARS = 6_000;
 
 export function buildCloudPrompt(redactedText: string, languageCode: string, today: string): string {
   const language = languageCode === 'de-simple' ? 'German in "Einfache Sprache" (short sentences, common words)' : languageLabel(languageCode);
+  // Parsed on the device and stated explicitly: models otherwise tend to count
+  // relative periods from "today" instead of from the letter date.
+  const letterDate = findLetterDate(redactedText);
   return [
     'You help people who live in Austria or Germany understand official letters written in German',
     '(tax office, municipality, social insurance, health insurance, landlord, utilities, courts, schools).',
@@ -53,6 +57,9 @@ export function buildCloudPrompt(redactedText: string, languageCode: string, tod
     '  enforcement matter, or a loss of benefits; "medium" if action is needed later; otherwise "low".',
     '- This is general information, not legal advice. Recommend official counselling when stakes are high.',
     `- Today is ${today}.`,
+    letterDate
+      ? `- The letter is dated ${letterDate}. Count periods such as "binnen zwei Wochen" from this date, never from today.`
+      : '- The letter date could not be determined; say so in "caveats" if a deadline depends on it.',
     '',
     'Letter (German, redacted):',
     '"""',

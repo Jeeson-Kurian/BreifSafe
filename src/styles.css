@@ -147,7 +147,8 @@ mark.redacted { background: var(--mark); color: inherit; border-radius: 3px; pad
   display: grid; grid-template-columns: 8.5rem minmax(0, 1fr) auto; gap: 0.8rem; align-items: start;
   padding: 0.7rem; border: 1px solid var(--border); border-left-width: 4px; border-radius: 10px;
 }
-.deadline.grounded { border-left-color: var(--ok); }
+.deadline.grounded, .deadline.letter { border-left-color: var(--ok); }
+.deadline.calculated { border-left-color: var(--cloud); }
 .deadline.inferred { border-left-color: var(--warn); }
 .deadline-date { display: grid; font-size: 0.9rem; }
 .deadline-date span { color: var(--muted); font-size: 0.8rem; }

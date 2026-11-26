@@ -3,13 +3,13 @@ import { getDeviceAvailability, downloadDeviceModel, type DeviceAvailability } f
 import { isCloudConfigured } from './ai/firebase.ts';
 import { detectWithDeviceModel, draftReply, explainLetter, quickGist, readLetter, SendGateError, type ExplainRoute } from './ai/pipeline.ts';
 import type { OcrEngine } from './ai/ocr.ts';
-import { daysUntil, extractDeadlines, isGroundedDate } from './core/deadlines.ts';
+import { daysUntil, deadlineGrounding, extractDeadlines, type DeadlineGrounding } from './core/deadlines.ts';
 import { HIGH_RISK_KINDS } from './core/detectors.ts';
 import { buildCloudPrompt, OUTPUT_LANGUAGES } from './core/explanation.ts';
 import { buildIcs, type CalendarEvent } from './core/ics.ts';
 import { PrivacyLedger } from './core/ledger.ts';
 import { redact, residualHighRisk, spanKey } from './core/redactor.ts';
-import { formatReply, REPLY_KINDS, type ReplyKind } from './core/reply.ts';
+import { formatReply, guessRecipientName, REPLY_KINDS, SIGNATURE_PLACEHOLDER, type ReplyKind } from './core/reply.ts';
 import { triageLetter } from './core/triage.ts';
 import type { DeadlineCandidate, Detection, LetterExplanation, RedactionResult } from './core/types.ts';
 import { SAMPLE_LETTERS } from './samples/letters.ts';
@@ -28,6 +28,8 @@ interface State {
   deadlines: DeadlineCandidate[];
   device: DeviceAvailability;
   busy: boolean;
+  /** True while Gemini Nano is still looking for names. Sending is locked until it finishes. */
+  checkingNames: boolean;
 }
 
 const state: State = {
@@ -39,7 +41,21 @@ const state: State = {
   deadlines: [],
   device: 'unsupported',
   busy: false,
+  checkingNames: false,
 };
+
+/** Upper bound for the on-device checks, so a stuck model can never lock the app. */
+const ON_DEVICE_TIMEOUT_MS = 60_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`timed out after ${Math.round(ms / 1000)} s`)), ms);
+    promise.then(
+      (value) => { clearTimeout(timer); resolve(value); },
+      (err: unknown) => { clearTimeout(timer); reject(err); },
+    );
+  });
+}
 
 const ledger = new PrivacyLedger();
 const RTL_LANGUAGES = new Set(['ar', 'fa']);
@@ -130,6 +146,7 @@ function isOffline(): boolean {
 
 function canExplain(): boolean {
   if (!state.redaction || !isCloudConfigured()) return false;
+  if (state.checkingNames) return false;
   if (residualHighRisk(state.redaction.redactedText).length > 0) return false;
   if (isOffline() && state.device !== 'available') return false;
   return true;
@@ -178,7 +195,7 @@ async function loadText(text: string): Promise<void> {
     return;
   }
   showError(null);
-  Object.assign(state, { text: clean, modelDetections: [], customTerms: [], keep: new Set<string>(), redaction: null });
+  Object.assign(state, { text: clean, modelDetections: [], customTerms: [], keep: new Set<string>(), redaction: null, checkingNames: false });
   state.deadlines = extractDeadlines(clean);
   el.stepResult.hidden = true;
 
@@ -187,23 +204,40 @@ async function loadText(text: string): Promise<void> {
   await ledger.record({ step: 'Redact (rules)', route: 'local', note: `${state.redaction?.applied.length ?? 0} span(s) found by rules.` });
 
   if (state.device === 'available' && isCloudConfigured()) {
+    // Lock sending first: a name only Gemini Nano would catch must never
+    // reach the cloud because the user clicked before the check finished.
+    state.checkingNames = true;
+    renderExplainStep();
     try {
-      const gist = await quickGist(clean, ledger);
+      // The name check is the privacy-critical step, so it runs before the
+      // optional one-line gist.
+      el.reviewSummary.textContent = 'Checking for names with on-device AI…';
+      try {
+        const hints = await withTimeout(detectWithDeviceModel(clean, ledger), ON_DEVICE_TIMEOUT_MS);
+        if (generation !== loadGeneration) return;
+        state.modelDetections = hints;
+      } catch (err) {
+        if (generation !== loadGeneration) return;
+        state.checkingNames = false;
+        recompute();
+        el.reviewSummary.textContent = `On-device name check skipped (${errorMessage(err)}). Rules are still applied; check the list below.`;
+        return;
+      }
+      state.checkingNames = false;
+      recompute();
+    } finally {
+      if (generation === loadGeneration && state.checkingNames) {
+        state.checkingNames = false;
+        recompute();
+      }
+    }
+
+    try {
+      const gist = await withTimeout(quickGist(clean, ledger), ON_DEVICE_TIMEOUT_MS);
       if (generation !== loadGeneration) return;
       renderTriage(gist);
     } catch {
       // The rule-based quick look is already shown; the AI sentence is optional.
-    }
-    el.reviewSummary.textContent = 'Checking for names with on-device AI…';
-    try {
-      const hints = await detectWithDeviceModel(clean, ledger);
-      if (generation !== loadGeneration) return;
-      state.modelDetections = hints;
-      recompute();
-    } catch (err) {
-      if (generation !== loadGeneration) return;
-      el.reviewSummary.textContent = `On-device name check skipped (${errorMessage(err)}). Rules are still applied.`;
-      return;
     }
   }
 }
@@ -354,10 +388,16 @@ function renderReview(): void {
   });
   replaceChildren(el.detectionList, ...(rows.length ? rows : [h('li', { class: 'muted' }, 'Nothing detected. Add terms below if needed.')]));
 
-  const fromModel = state.modelDetections.length;
-  el.reviewSummary.textContent =
-    `${Object.keys(r.mapping).length} item(s) will be replaced before anything leaves this device` +
-    (fromModel ? ` (${fromModel} found by on-device AI).` : '.');
+  // Count what Gemini Nano added beyond the rules, not its raw hints: most
+  // hints confirm items the rules already caught.
+  const modelOnly = [...groups.values()].filter((g) => g.sources.size === 1 && g.sources.has(SOURCE_LABEL['on-device-model'])).length;
+  const confirmed = [...groups.values()].filter((g) => g.sources.has(SOURCE_LABEL['on-device-model'])).length - modelOnly;
+  const total = `${Object.keys(r.mapping).length} item(s) will be replaced before anything leaves this device`;
+  let detail = '.';
+  if (state.checkingNames) detail = '. Checking for names with on-device AI…';
+  else if (modelOnly > 0) detail = ` (${modelOnly} found only by on-device AI).`;
+  else if (confirmed > 0 || state.modelDetections.length > 0) detail = '. On-device AI found no names the rules missed.';
+  el.reviewSummary.textContent = total + detail;
 }
 
 /* ---------------------------------------------------------------- explain */
@@ -383,13 +423,16 @@ function renderExplainStep(): void {
   } else if (residual.length > 0) {
     el.gate.textContent = `Send blocked: ${residual.length} high-risk item(s) are still visible.`;
     el.gate.dataset.tone = 'error';
+  } else if (state.checkingNames) {
+    el.gate.textContent = 'Waiting for the on-device name check to finish. Nothing can be sent until then.';
+    el.gate.dataset.tone = 'warn';
   } else if (isOffline() && state.device !== 'available') {
     el.gate.textContent = 'You are offline and on-device AI is not ready, so the letter cannot be explained right now.';
     el.gate.dataset.tone = 'warn';
   } else {
     el.gate.textContent = isOffline()
-      ? 'Offline: a short explanation will be generated on this device. Nothing is sent.'
-      : `Send gate passed: no IBANs, IDs, phone numbers, e-mails or birth dates in the payload (${r.redactedText.length} characters).`;
+      ? `Offline: a short explanation will be generated on this device${currentLanguage() === 'en' ? '' : ' (in English: on-device AI supports fewer languages)'}. Nothing is sent.`
+      : `Send gate passed: no IBANs, IDs, phone numbers, e-mails or birth dates in the redacted letter (${r.redactedText.length.toLocaleString()} characters; sent together with the instructions shown above).`;
     el.gate.dataset.tone = 'ok';
   }
   updateExplainButton();
@@ -415,6 +458,16 @@ function urgencyLabel(u: LetterExplanation['urgency']): string {
   return u === 'high' ? 'Act soon' : u === 'medium' ? 'Action needed' : 'For your information';
 }
 
+const GROUNDING_BADGE: Readonly<Record<DeadlineGrounding, string>> = {
+  letter: 'Found in letter',
+  calculated: 'Calculated from the letter',
+  inferred: 'Inferred by AI, check it',
+};
+
+function calculatedNote(letterDate: string): string {
+  return `Counted from the letter date ${letterDate}. The legal start may be the delivery date, so check it.`;
+}
+
 function countdown(date: string): string {
   const days = daysUntil(date);
   if (days < 0) return `${-days} day(s) ago`;
@@ -433,14 +486,21 @@ function renderResult(e: LetterExplanation, route: ExplainRoute): void {
     .slice()
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((d) => {
-      const grounded = isGroundedDate(d.date, state.text, state.deadlines);
+      const grounding = deadlineGrounding(d.date, state.text, state.deadlines);
+      const basis = state.deadlines.find((c) => c.date === d.date && c.basis)?.basis;
       events.push({ date: d.date, title: d.description || 'Deadline', description: `${d.consequence}\n\nFrom BriefSafe. Check the original letter.` });
       return h(
         'li',
-        { class: grounded ? 'deadline grounded' : 'deadline inferred' },
+        { class: `deadline ${grounding}` },
         h('div', { class: 'deadline-date' }, h('strong', {}, d.date), h('span', {}, countdown(d.date))),
-        h('div', {}, h('p', {}, d.description), d.consequence ? h('p', { class: 'muted small' }, `If missed: ${d.consequence}`) : null),
-        h('span', { class: 'badge' }, grounded ? 'Found in letter' : 'Inferred by AI, check it'),
+        h(
+          'div',
+          {},
+          h('p', {}, d.description),
+          d.consequence ? h('p', { class: 'muted small' }, `If missed: ${d.consequence}`) : null,
+          grounding === 'calculated' && basis ? h('p', { class: 'muted small' }, calculatedNote(basis)) : null,
+        ),
+        h('span', { class: 'badge' }, GROUNDING_BADGE[grounding]),
       );
     });
 
@@ -448,22 +508,29 @@ function renderResult(e: LetterExplanation, route: ExplainRoute): void {
   const mentioned = new Set(e.deadlines.map((d) => d.date));
   const extra = state.deadlines.filter((c) => !mentioned.has(c.date));
   for (const c of extra) {
+    const grounding = deadlineGrounding(c.date, state.text, state.deadlines);
     events.push({ date: c.date, title: 'Possible deadline', description: c.evidence });
     deadlineRows.push(
       h(
         'li',
-        { class: 'deadline grounded' },
+        { class: `deadline ${grounding}` },
         h('div', { class: 'deadline-date' }, h('strong', {}, c.date), h('span', {}, countdown(c.date))),
-        h('div', {}, h('p', {}, c.evidence), c.basis ? h('p', { class: 'muted small' }, `Counted from the letter date ${c.basis}. The legal start may be the delivery date.`) : null),
-        h('span', { class: 'badge' }, 'Found in letter'),
+        h('div', {}, h('p', {}, c.evidence), c.basis ? h('p', { class: 'muted small' }, calculatedNote(c.basis)) : null),
+        h('span', { class: 'badge' }, GROUNDING_BADGE[grounding]),
       ),
     );
   }
 
+  // Gemini Nano's short offline answer has no sender or letter type; the
+  // rule-based triage already knows the letter type.
+  const triage = triageLetter(state.text);
+  const sender = e.sender && e.sender !== 'Unknown sender' ? e.sender : null;
+  const documentType = e.documentType && e.documentType !== 'Letter' ? e.documentType : triage.category !== 'information' ? triage.label : 'Letter';
+
   replaceChildren(
     el.result,
     h('div', { class: 'result-head' }, h('span', { class: `urgency urgency-${e.urgency}` }, urgencyLabel(e.urgency)), readAloudButton(e, outputLang)),
-    h('p', { class: 'meta' }, `${e.sender} · ${e.documentType}`),
+    h('p', { class: 'meta' }, sender ? `${sender} · ${documentType}` : documentType),
     h('p', { class: 'summary' }, e.summary),
     deadlineRows.length
       ? h(
@@ -540,6 +607,14 @@ function replySection(): HTMLElement {
   const kind = h('select', { id: 'reply-kind' }, ...REPLY_KINDS.map((k) => h('option', { value: k.id }, k.label)));
   const note = h('textarea', { id: 'reply-note', rows: 3, placeholder: 'Optional: your reason, e.g. "I am waiting for a document from my employer." Personal data is removed before sending.' });
   const output = h('div', { class: 'reply-output', 'aria-live': 'polite' });
+  // Filled in on this device only; never part of the cloud request.
+  const signature = h('input', {
+    id: 'reply-name',
+    type: 'text',
+    autocomplete: 'name',
+    value: guessRecipientName(state.text, state.redaction?.detections ?? []),
+    placeholder: 'Your full name',
+  });
   const button = h('button', { type: 'button', class: 'secondary' }, 'Draft reply');
   button.addEventListener('click', async () => {
     if (state.busy || !state.redaction) return;
@@ -555,10 +630,16 @@ function replySection(): HTMLElement {
         { modelDetections: state.modelDetections, customTerms: state.customTerms, keep: state.keep },
         ledger,
       );
-      const letter = formatReply(draft);
+      const letter = formatReply(draft, signature.value);
       replaceChildren(
         output,
-        h('p', { class: 'muted small' }, 'Replace [IHR NAME] with your name, add your address, and read it carefully before sending.'),
+        h(
+          'p',
+          { class: 'muted small' },
+          letter.includes(SIGNATURE_PLACEHOLDER)
+            ? `Replace ${SIGNATURE_PLACEHOLDER} with your name, add your address, and read it carefully before sending.`
+            : 'Your name was added on this device. Add your address and read the letter carefully before sending.',
+        ),
         h('pre', { class: 'letter', lang: 'de' }, letter),
         draft.translation ? h('details', {}, h('summary', {}, 'Translation'), h('p', { lang: speechLang(currentLanguage()) }, draft.translation)) : null,
         h(
@@ -583,6 +664,8 @@ function replySection(): HTMLElement {
     h('div', { class: 'row' }, h('label', { for: 'reply-kind' }, 'I want to'), kind),
     h('label', { for: 'reply-note', class: 'small' }, 'Your note (optional)'),
     note,
+    h('label', { for: 'reply-name', class: 'small' }, 'Your name for the signature (stays on this device)'),
+    signature,
     button,
     output,
   );
@@ -592,7 +675,8 @@ function replySection(): HTMLElement {
 
 ledger.subscribe((entries) => {
   const sent = ledger.totalCharsSent;
-  el.ledgerTotal.textContent = sent === 0 ? 'Nothing has left this device.' : `${sent.toLocaleString()} characters of redacted text sent to the cloud.`;
+  el.ledgerTotal.textContent =
+    sent === 0 ? 'Nothing has left this device.' : `${sent.toLocaleString()} characters sent to the cloud (redacted letter plus instructions).`;
   el.ledgerTotal.dataset.tone = sent === 0 ? 'ok' : 'info';
   replaceChildren(
     el.ledgerList,
@@ -689,7 +773,7 @@ function init(): void {
   el.exportLedger.addEventListener('click', () => download('briefsafe-privacy-ledger.json', ledger.toJson(), 'application/json'));
   el.reset.addEventListener('click', () => {
     loadGeneration++;
-    Object.assign(state, { text: '', modelDetections: [], customTerms: [], keep: new Set<string>(), redaction: null, deadlines: [] });
+    Object.assign(state, { text: '', modelDetections: [], customTerms: [], keep: new Set<string>(), redaction: null, deadlines: [], checkingNames: false });
     el.pasteInput.value = '';
     el.triage.hidden = true;
     el.stepReview.hidden = true;
