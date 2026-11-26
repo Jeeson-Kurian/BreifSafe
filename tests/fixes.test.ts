@@ -58,3 +58,15 @@ describe('reply signature', () => {
     assert.ok(formatReply(draft).includes(SIGNATURE_PLACEHOLDER));
   });
 });
+
+describe('deadline evidence', () => {
+  it('starts and ends on word boundaries', () => {
+    const text = 'Sehr geehrter Herr Menon, im Rahmen der Arbeitnehmerveranlagung bitte übermitteln Sie die Unterlagen bis spätestens 10.12.2026 über FinanzOnline oder per Post an die Adresse.';
+    const [c] = extractDeadlines(text);
+    assert.ok(c);
+    const inner = c.evidence.replace(/^…/, '').replace(/…$/, '');
+    for (const word of inner.split(' ')) assert.ok(text.includes(word), `"${word}" is not a whole word of the letter`);
+    assert.ok(text.split(/\s+/).includes(inner.split(' ')[0] ?? ''), 'evidence starts mid-word');
+    assert.ok(text.split(/\s+/).includes(inner.split(' ').at(-1) ?? ''), 'evidence ends mid-word');
+  });
+});

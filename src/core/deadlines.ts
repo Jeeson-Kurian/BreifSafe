@@ -163,7 +163,10 @@ export function daysUntil(isoDate: string, today: Date = new Date()): number {
 }
 
 function snippet(text: string, start: number, end: number): string {
-  const from = Math.max(0, start - 50);
-  const to = Math.min(text.length, end + 30);
+  // Widen to whole words so the evidence never starts or ends mid-word.
+  let from = Math.max(0, start - 50);
+  let to = Math.min(text.length, end + 30);
+  while (from > 0 && /\S/.test(text[from - 1] ?? '')) from--;
+  while (to < text.length && /\S/.test(text[to] ?? '')) to++;
   return `${from > 0 ? '…' : ''}${text.slice(from, to).replace(/\s+/g, ' ').trim()}${to < text.length ? '…' : ''}`;
 }

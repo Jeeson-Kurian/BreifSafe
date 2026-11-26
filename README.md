@@ -16,7 +16,7 @@ BriefSafe explains official German letters (tax office, municipality, insurer, l
 | **Quick look** before anything is sent | Letter type, urgency and next deadline from rules; a one-line gist from Gemini Nano on the device |
 | **You see vs. the cloud sees** | Side-by-side view of the letter and the exact payload, every item linked to its placeholder |
 | **Explanation in 12 languages** | Summary, steps, amounts, official terms, caveats; read aloud with on-device voices |
-| **Deadlines you can trust** | Every AI date checked against the letter, marked *Found in letter* or *Inferred by AI*; calendar export |
+| **Deadlines you can trust** | Every AI date checked against the letter: *Found in letter*, *Calculated from the letter* (periods such as "binnen zwei Wochen") or *Inferred by AI, check it*; calendar export |
 | **Reply drafting** | Formal German reply (extension, instalments, question, documents enclosed), written in the cloud from placeholders, completed on the device |
 | **Privacy receipt** | Every step, where it ran, the exact characters sent and their SHA-256 |
 | **Offline** | Installable app; Gemini Nano explains the letter with no network |
@@ -90,13 +90,20 @@ These letters come from templates written alongside the detectors, so read the n
 
 The evaluation has already found and fixed real gaps: unlabelled mobile numbers, Jobcenter BG numbers, and names introduced by "Ihr Kind" or "die klagende Partei".
 
+### Tested live
+
+On 26 Nov 2026 the full pipeline ran end to end in Chrome 157 on Windows with Gemini Nano on the device and `gemini-3.5-flash-lite` through Firebase AI Logic (App Check enforced): all three sample letters through the cloud and offline, reply drafting with a note containing a name, IBAN and customer number, read-aloud, calendar export and the privacy receipt. Payloads were checked in the ledger: no real names, IBANs or reference numbers left the device.
+
+That run found four real issues, all fixed in 1.1.1 and covered by tests where they are testable: sending was possible while Gemini Nano was still checking for names; a deadline counted from "binnen zwei Wochen" was labelled *Found in letter*; the model once counted a period from today instead of the letter date; and replies left the signature for the user to fill in. See [CHANGELOG.md](CHANGELOG.md).
+
 ## Safeguards
 
+- **No send before the name check.** While Gemini Nano is still looking for names, sending is locked; a stuck model times out after 60 s and the rules still apply.
 - **Send gate.** Before every cloud call, the high-risk detectors run again on the exact payload; any hit blocks the request.
 - **High-risk items cannot be un-redacted.** You can choose to show a case number to the AI, never an IBAN or an ID number.
 - **The model can add redactions, never invent or remove them.** Gemini Nano's suggestions only count if they literally occur in the letter.
 - **Placeholder contract.** If the cloud model alters a placeholder (`[Person_1]`, `PERSON 1`) it is repaired; if it invents one, the request is retried once with a stricter instruction, and anything still unknown is neutralised, so a wrong value can never be filled in.
-- **Grounded deadlines.** A deterministic German date and period parser checks every date the model returns.
+- **Grounded deadlines.** A deterministic German date and period parser checks every date the model returns and labels it found, calculated or inferred.
 - **On-device voices only.** Read-aloud uses voices with `localService`; cloud voices are never used.
 - **No markup injection.** All letter and model text is rendered with `textContent`.
 
@@ -108,11 +115,11 @@ Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/PRIVACY.md](docs/
 2. Switch to **You see vs. cloud sees**, hover a highlighted name: its placeholder lights up on the right.
 3. Choose a language and click **Send redacted text to Gemini**. Open the **privacy receipt** on the right to see exactly what was sent.
 4. In the result, try **Add to calendar** and **Draft reply**.
-5. For the full on-device experience: enable `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`, restart, click **Download** next to *On-device AI*, then tick **Simulate offline** and explain again.
+5. For the full on-device experience you need desktop Chrome 148 or later, where the Prompt API is on by default: click **Download** next to *On-device AI* (once, a few GB), load a sample again and watch the name check and quick look run on the device, then tick **Simulate offline** and explain again. Reading photos with Gemini Nano instead of Tesseract additionally needs `chrome://flags/#prompt-api-for-gemini-nano-multimodal-input`.
 
 ## Run it locally
 
-Requirements: Node.js 22.18+, Chrome 139+ on desktop for Gemini Nano.
+Requirements: Node.js 22.18+, desktop Chrome 148+ for Gemini Nano (Prompt API enabled by default).
 
 ```bash
 git clone https://github.com/Jeeson-Kurian/BreifSafe.git
@@ -133,9 +140,13 @@ Without Firebase config the app runs in **local mode**: OCR, quick look, redacti
 
 ### Deploy
 
+The production build reads `.env.local` at build time; use the reCAPTCHA Enterprise key (debug tokens are only used in `npm run dev`). Add your hosting domains (`<project>.web.app`, `<project>.firebaseapp.com`) to the reCAPTCHA key.
+
 ```bash
+npm install -g firebase-tools        # once
+firebase login                       # once, opens the browser
 cp .firebaserc.example .firebaserc   # set your project id
-npm run deploy
+npm run deploy                       # type-check, build, deploy to Firebase Hosting
 ```
 
 ## Scripts

@@ -18,7 +18,9 @@ export interface AppConfig {
   cloudModel: string;
 }
 
-const env = import.meta.env;
+// Every variable is read as a direct `import.meta.env.X` access. Assigning
+// `import.meta.env` to a variable would make Vite inline *all* VITE_ values
+// into the bundle, including the dev-only App Check debug token.
 
 function value(v: string | undefined): string {
   return (v ?? '').trim();
@@ -26,26 +28,29 @@ function value(v: string | undefined): string {
 
 function loadFirebase(): AppConfig['firebase'] {
   const cfg = {
-    apiKey: value(env.VITE_FIREBASE_API_KEY),
-    authDomain: value(env.VITE_FIREBASE_AUTH_DOMAIN),
-    projectId: value(env.VITE_FIREBASE_PROJECT_ID),
-    storageBucket: value(env.VITE_FIREBASE_STORAGE_BUCKET),
-    messagingSenderId: value(env.VITE_FIREBASE_MESSAGING_SENDER_ID),
-    appId: value(env.VITE_FIREBASE_APP_ID),
+    apiKey: value(import.meta.env.VITE_FIREBASE_API_KEY),
+    authDomain: value(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN),
+    projectId: value(import.meta.env.VITE_FIREBASE_PROJECT_ID),
+    storageBucket: value(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET),
+    messagingSenderId: value(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID),
+    appId: value(import.meta.env.VITE_FIREBASE_APP_ID),
   };
   return cfg.apiKey && cfg.projectId && cfg.appId ? cfg : null;
 }
 
 function loadDebugToken(): AppConfig['appCheckDebugToken'] {
-  const raw = value(env.VITE_APPCHECK_DEBUG_TOKEN);
+  // A debug token bypasses App Check, so it must never be baked into a
+  // production bundle, even if it is still set in .env.local.
+  if (!import.meta.env.DEV) return null;
+  const raw = value(import.meta.env.VITE_APPCHECK_DEBUG_TOKEN);
   if (raw) return raw;
   // In `vite dev` without an explicit token, let the SDK print one to the console.
-  return env.DEV ? true : null;
+  return true;
 }
 
 export const config: AppConfig = {
   firebase: loadFirebase(),
-  recaptchaSiteKey: value(env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY) || null,
+  recaptchaSiteKey: value(import.meta.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY) || null,
   appCheckDebugToken: loadDebugToken(),
-  cloudModel: value(env.VITE_CLOUD_MODEL) || 'gemini-3.5-flash-lite',
+  cloudModel: value(import.meta.env.VITE_CLOUD_MODEL) || 'gemini-3.5-flash-lite',
 };

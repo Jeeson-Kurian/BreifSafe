@@ -11,6 +11,9 @@ Fixes from the first live end-to-end run with Firebase AI Logic and Gemini Nano:
 - Offline results fall back to the rule-based letter type instead of "Unknown sender · Letter"
 - Clearer character counts: the ledger total includes the instructions sent with the letter
 - Gemini Nano sessions declare their input and output languages (German in, English out)
+- Security: the App Check debug token is used only in `npm run dev` and can no longer end up in a production bundle (config reads each variable directly; CI builds with a canary token and fails if it appears in the output)
+- Deadline evidence snippets start and end on whole words
+- README: live test results, Chrome 148+ (Prompt API on by default, no origin trial), deploy steps
 
 ## 1.1.0 – 2026-11
 

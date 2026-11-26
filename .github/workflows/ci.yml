@@ -25,3 +25,7 @@ jobs:
         run: npm run eval -- --check
       - name: Build
         run: npx vite build
+      - name: No App Check debug token in the production bundle
+        run: |
+          VITE_APPCHECK_DEBUG_TOKEN=bs-leak-canary-7f3a npx vite build --outDir dist-canary
+          if grep -rq "bs-leak-canary-7f3a" dist-canary; then echo "Debug token leaked into the bundle"; exit 1; fi

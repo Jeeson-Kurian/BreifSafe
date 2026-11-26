@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-canary/
 .firebase/
 *.log
 .env

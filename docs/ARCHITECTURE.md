@@ -60,7 +60,7 @@ Runs as soon as the text is available, before the review step. German cue words 
 
 ## Reply drafting (`reply.ts`)
 
-The user's optional note is redacted *together with* the letter (joined by a separator, split afterwards), so a name typed into the note gets the same placeholder as in the letter and the send gate covers both. The model is told not to invent names, dates, amounts or numbers and to end with `[IHR NAME]`, which the user fills in. Only procedural replies are offered: extension, instalments, question, documents enclosed.
+The user's optional note is redacted *together with* the letter (joined by a separator, split afterwards), so a name typed into the note gets the same placeholder as in the letter and the send gate covers both. The model is told not to invent names, dates, amounts or numbers and to end with `[IHR NAME]`. The app replaces it on the device with the name from an editable field, pre-filled from the address block (`guessRecipientName`), so the cloud never sees who is signing. Only procedural replies are offered: extension, instalments, question, documents enclosed.
 
 ## Evaluation (`eval/`)
 
@@ -70,8 +70,11 @@ The user's optional note is redacted *together with* the letter (joined by a sep
 
 `deadlines.ts` parses numeric and named-month dates and relative periods (*binnen zwei Wochen*, *innerhalb eines Monats*) counted from the detected letter date. Each model deadline is checked against these dates:
 
-- **Found in letter**: the date appears in the letter or follows from a stated period.
+- **Found in letter**: the date is written in the letter.
+- **Calculated from the letter**: the date follows from a stated period counted from the letter date; the UI adds that the legal start may be the delivery date.
 - **Inferred by AI, check it**: the model produced a date we cannot find.
+
+The cloud prompt states the letter date parsed on the device, so the model counts periods from it rather than from today.
 
 Dates found by the parser but missing from the model's answer are shown as well, so a deadline can never disappear because the model skipped it.
 

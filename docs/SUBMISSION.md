@@ -23,12 +23,14 @@ BriefSafe reads a photo of a German official letter and, before anything is sent
 - `PREFER_ON_DEVICE` would silently send raw text to the cloud when Nano is missing, so we made routing explicit and fail-closed.
 - Small models are unreliable at redaction on their own; rules do the guaranteed part, the model adds hints, and the model can never remove a redaction.
 - IBANs printed in groups and followed by "BIC" broke every regex we tried; we walk the exact IBAN length per country instead.
+- The first live run found a race: the Send button worked while Gemini Nano was still looking for names, so a name only the model would catch could have reached the cloud. Sending is now locked until the on-device check finishes, with a timeout so a stuck model cannot block the app.
+- Models count "binnen zwei Wochen" from today if you let them. The device now parses the letter date and states it in the prompt, and the UI labels such dates *Calculated from the letter* instead of *Found in letter*.
 
 ## What we learned
 On-device and cloud models are not just fast and slow versions of the same thing. Giving each the job it is suited to, privacy on the device and reasoning in the cloud, made the product possible.
 
 ## What's next
-Android with Gemini Nano, PDF letters, reply drafting, and a directory of free counselling services.
+Android with Gemini Nano, PDF letters, more reply types, and a directory of free counselling services.
 
 ## Built during the submission period
 All code in this repository was written during the #BuildHybridAI 2026 submission period.
