@@ -86,6 +86,8 @@ export function buildEntityPrompt(chunk: string): string {
     '- PERSON: names of private people (not authorities, companies or officials\' job titles).',
     '- ADDRESS: private postal addresses.',
     '- OTHER_ID: personal numbers such as customer, contract, case or licence plate numbers.',
+    'Skip IBANs, BICs, tax and social security numbers, phone numbers and e-mail addresses (other checks',
+    'remove them) and dates (needed for deadlines). Focus on names, which are the hardest to find.',
     'Copy each "text" exactly as it appears. Return {"entities": []} if there is nothing.',
     '',
     chunk,
