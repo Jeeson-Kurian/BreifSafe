@@ -21,6 +21,12 @@ BriefSafe explains official German letters (tax office, municipality, insurer, l
 | **Privacy receipt** | Every step, where it ran, the exact characters sent and their SHA-256 |
 | **Offline** | Installable app; Gemini Nano explains the letter with no network |
 
+| What you see vs. what the cloud receives | The explanation, with every step in the privacy ledger |
+|---|---|
+| ![Split view: the letter on the device next to the redacted payload with placeholders](docs/screenshots/split-view.jpg) | ![Explanation with a calculated deadline and the privacy ledger showing the cloud call](docs/screenshots/explanation.jpg) |
+
+<sub>Real screenshots from the running app (Chrome 157, Gemini Nano + gemini-3.5-flash-lite), using the fictional parking-fine sample letter.</sub>
+
 ---
 
 ## The problem
