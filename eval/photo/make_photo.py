@@ -1,3 +1,8 @@
+"""Renders a fictional letter (no real data) as a phone-style photo for OCR tests.
+
+Usage: python3 make_photo.py  ->  letter_clean.png, letter_photo.jpg
+Read with: tesseract letter_photo.jpg out -l deu+eng
+"""
 from PIL import Image, ImageDraw, ImageFont, ImageFilter, ImageEnhance
 import random
 random.seed(7)

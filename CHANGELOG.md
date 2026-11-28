@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.2 – 2026-11
+
+Found by a photo test: a fictional letter rendered as a phone photo (tilted, uneven light, blur, JPEG), read with Tesseract and run through the rules (`eval/photo/make_photo.py`):
+
+- Letter type: "Klagenfurt" contains the court cue "klage", so every letter mentioning Klagenfurt was triaged as a court letter with high urgency
+- Address blocks where OCR puts a blank line after "Frau" / "Herrn": the full name is now removed (the first name was left next to the placeholder)
+- Streets without a street-type ending ("Lakeside-Park B11/3"): the line above the postcode in the recipient block is removed
+- Names after an academic title anywhere ("Wahlärztin Dr. Martina Steiner") and after "Sachbearbeiter:", "Ansprechpartnerin:" and similar labels
+- Reply signature pre-fill works for these address blocks
+
+The 400-letter evaluation is unchanged (96.9 % of all items, 100 % of high-risk items, 3.3 % over-redaction); its letters do not contain these patterns, which is why the photo test found them.
+
 ## 1.1.1 – 2026-11
 
 Fixes from the first live end-to-end run with Firebase AI Logic and Gemini Nano:
