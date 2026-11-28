@@ -208,6 +208,15 @@ export function detectAddresses(text: string): Detection[] {
       'ADDRESS',
     ),
     ...collect(text, /\bPostfach[ \t]+\d+/dg, 'ADDRESS'),
+    // Recipient address blocks: the street is the line right above the postcode,
+    // whatever it is called ("Lakeside-Park B11/3", "Siedlung 4").
+    ...collect(
+      text,
+      new RegExp(`^[ \\t]*(?:Frau|Herrn?)\\b[^\\n]*\\n(?:[^\\n]*\\n){0,3}?[ \\t]*([^\\n]*\\d[^\\n]*?)[ \\t]*\\n(?:[ \\t]*\\n)*[ \\t]*(?:[AD]-|AT-|DE-)?\\d{4,5}[ \\t]+${UPPER}`, 'dgmu'),
+      'ADDRESS',
+      1,
+      (line) => line.length <= 45 && !line.includes(':') && !/^\s*(?:[AD]-|AT-|DE-)?\d{4,5}\s/.test(line),
+    ),
     // Postcode + city at the start of a line or after a separator (",", "·", "|"):
     // "9020 Klagenfurt am Wörthersee", "D-80805 München", "…gasse 1, 9020 Klagenfurt"
     ...collect(
@@ -242,6 +251,16 @@ export function detectStructuralNames(text: string): Detection[] {
     ...collect(text, new RegExp(`Sehr geehrte[rs]?[ \\t]+(?:Frau|Herrn?)[ \\t]+${TITLES}${nameGroup}`, 'dgu'), 'PERSON', 1),
     // "Frau Mag. Petra Hollmann", and address blocks where the name follows "Herrn" on the next line.
     ...collect(text, new RegExp(`(?<![${LOWER}${UPPER}])(?:Frau|Herrn?)[ \\t]*\\n?[ \\t]*${TITLES}${nameGroup}`, 'dgu'), 'PERSON', 1),
+    // Address blocks after OCR, which often puts a blank line after "Frau" / "Herrn":
+    // the honorific alone on its line, then a line that is only a name.
+    ...collect(text, new RegExp(`^[ \\t]*(?:Frau|Herrn?)[ \\t]*\\n(?:[ \\t]*\\n)+[ \\t]*${TITLES}${nameGroup}[ \\t]*$`, 'dgmu'), 'PERSON', 1),
+    // Academic titles give a name away anywhere: "Wahlärztin Dr. Martina Steiner", "Mag.a Lena Huber".
+    ...collect(
+      text,
+      new RegExp(`(?<![${LOWER}${UPPER}.-])(?:Dr|Mag(?:a|\\.a)?|Prof|DI|DDr|Dipl\\.-Ing|Univ\\.-Prof)\\.?[ \\t]+(?:(?:med|jur|phil|techn|rer\\.[ \\t]?nat)\\.[ \\t]+)?${TITLES}(${NAME_WORD}(?:[ \\t]${NAME_WORD}){1,2})`, 'dgu'),
+      'PERSON',
+      1,
+    ),
     // Relationship and party cues: "Ihr Kind Emil", "Ihre Tochter Lea", "die klagende Partei Daniel Haddad"
     ...collect(
       text,
@@ -256,7 +275,7 @@ export function detectStructuralNames(text: string): Detection[] {
     ...collect(text, new RegExp(`(?:i\\.[ \\t]?A\\.|i\\.[ \\t]?V\\.|gez\\.)[ \\t]+${TITLES}${nameGroup}`, 'dgu'), 'PERSON', 1),
     ...collect(
       text,
-      new RegExp(`(?:Name|Vorname|Nachname|Familienname|Empfänger(?:in)?|Kontoinhaber(?:in)?|Antragsteller(?:in)?|Versicherte[rn]?|Beschuldigte[rn]?|Zulassungsbesitzer(?:in)?)[ \\t]*:[ \\t]*${TITLES}${nameGroup}`, 'dgu'),
+      new RegExp(`(?:Name|Vorname|Nachname|Familienname|Sachbearbeiter(?:in)?|Bearbeiter(?:in)?|Ansprechpartner(?:in)?|Referent(?:in)?|Empfänger(?:in)?|Kontoinhaber(?:in)?|Antragsteller(?:in)?|Versicherte[rn]?|Beschuldigte[rn]?|Zulassungsbesitzer(?:in)?)[ \\t]*:[ \\t]*${TITLES}${nameGroup}`, 'dgu'),
       'PERSON',
       1,
     ),
@@ -265,8 +284,33 @@ export function detectStructuralNames(text: string): Detection[] {
 
 /* ---------------------------------------------------------------- entry */
 
+const NOT_A_FIRST_NAME = new Set(['Frau', 'Herr', 'Herrn', 'Sehr', 'Liebe', 'Lieber', 'Hallo', 'Familie', 'An', 'Dr', 'Mag', 'Prof']);
+
+/**
+ * A surname found through a salutation ("Sehr geehrte Frau Raghunathan")
+ * also appears with the first name elsewhere ("Priya Raghunathan"). Redact
+ * the full name there, so no first name is left next to a placeholder.
+ */
+export function expandFullNames(text: string, names: readonly Detection[]): Detection[] {
+  const surnames = new Set(names.filter((d) => d.kind === 'PERSON' && !/\s/.test(d.text)).map((d) => d.text));
+  const out: Detection[] = [];
+  for (const surname of surnames) {
+    // Only where the line holds nothing but the name (address blocks,
+    // signatures): German capitalises every noun, so "Ihr Sohn Emil" must not
+    // turn "Sohn" into a first name.
+    const re = new RegExp(`^[ \\t]*((${NAME_WORD})[ \\t]+${escapeRegex(surname)})[ \\t]*$`, 'dgmu');
+    for (const m of text.matchAll(re)) {
+      const span = m.indices?.[1];
+      if (!span || NOT_A_FIRST_NAME.has(m[2] ?? '')) continue;
+      out.push(detection(text, span[0], span[1], 'PERSON'));
+    }
+  }
+  return out;
+}
+
 /** Runs every rule detector. Overlaps are resolved later by the redactor. */
 export function detectWithRules(text: string): Detection[] {
+  const names = detectStructuralNames(text);
   return [
     ...detectIbans(text),
     ...detectLabelledIdentifiers(text),
@@ -274,7 +318,8 @@ export function detectWithRules(text: string): Detection[] {
     ...detectContacts(text),
     ...detectAddresses(text),
     ...detectDatesOfBirth(text),
-    ...detectStructuralNames(text),
+    ...names,
+    ...expandFullNames(text, names),
   ];
 }
 

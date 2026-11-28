@@ -5,6 +5,7 @@ import { buildCloudPrompt } from '../src/core/explanation.ts';
 import { redact } from '../src/core/redactor.ts';
 import { formatReply, guessRecipientName, SIGNATURE_PLACEHOLDER } from '../src/core/reply.ts';
 import { SAMPLE_LETTERS } from '../src/samples/letters.ts';
+import { triageLetter } from '../src/core/triage.ts';
 
 describe('deadline grounding', () => {
   const text = 'Musterstadt, am 18. November 2026\n\nBitte zahlen Sie binnen zwei Wochen. Einspruch bis 30.12.2026.';
@@ -68,5 +69,45 @@ describe('deadline evidence', () => {
     for (const word of inner.split(' ')) assert.ok(text.includes(word), `"${word}" is not a whole word of the letter`);
     assert.ok(text.split(/\s+/).includes(inner.split(' ')[0] ?? ''), 'evidence starts mid-word');
     assert.ok(text.split(/\s+/).includes(inner.split(' ').at(-1) ?? ''), 'evidence ends mid-word');
+  });
+});
+
+describe('photo-style letters (OCR output)', () => {
+  // Fictional letter; the blank line after "Frau" is how OCR returns address blocks.
+  const ocr = [
+    'Österreichische Gesundheitskasse - Landesstelle Kärnten',
+    'Kempfstraße 8 9021 Klagenfurt am Wörthersee',
+    '',
+    'Frau',
+    '',
+    'Priya Raghunathan',
+    'Lakeside-Park B11/3',
+    '',
+    '9020 Klagenfurt am Wörthersee',
+    '',
+    'Klagenfurt, 19.11.2026',
+    '',
+    'Sehr geehrte Frau Raghunathan,',
+    'wir benötigen die Rechnung der Wahlärztin Dr. Martina Steiner.',
+    'Bitte reichen Sie die Unterlagen binnen 14 Tagen nach Erhalt ein.',
+    'Ihr Sohn Emil ist mitversichert.',
+    'Sachbearbeiter: Markus Pichler',
+  ].join('\n');
+  const { redactedText } = redact(ocr, {});
+
+  for (const leaked of ['Priya', 'Raghunathan', 'Lakeside-Park', 'Martina Steiner', 'Markus Pichler']) {
+    it(`removes "${leaked}"`, () => assert.ok(!redactedText.includes(leaked), redactedText));
+  }
+
+  it('redacts the child but not the capitalised noun before it', () => {
+    assert.match(redactedText, /Ihr Sohn \[PERSON_\d+\] ist mitversichert/);
+  });
+
+  it('pre-fills the recipient despite the blank line', () => {
+    assert.equal(guessRecipientName(ocr, redact(ocr, {}).detections), 'Priya Raghunathan');
+  });
+
+  it('does not read "Klagenfurt" as a court letter', () => {
+    assert.equal(triageLetter(ocr).category, 'documents');
   });
 });

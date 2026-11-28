@@ -46,7 +46,9 @@ export interface Triage {
 }
 
 export function triageLetter(text: string, today: Date = new Date()): Triage {
-  const lower = text.toLowerCase();
+  // Place names that contain a cue: "Klagenfurt" contains "klage" and would
+  // turn every letter from Carinthia's capital into a court letter.
+  const lower = text.toLowerCase().replace(/klagenfurt/g, ' ');
   let match: CategoryRule | undefined;
   let evidence: string[] = [];
   for (const rule of RULES) {
