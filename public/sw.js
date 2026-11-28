@@ -5,8 +5,8 @@
  * and language data from jsDelivr. It never caches or intercepts API traffic,
  * and letter content is never stored: nothing here sees request bodies.
  */
-const VERSION = 'briefsafe-v1';
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
+const VERSION = 'briefsafe-v2';
+const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/favicon-64.png', '/icon-192.png', '/icon-512.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));

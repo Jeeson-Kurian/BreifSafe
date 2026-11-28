@@ -1,3 +1,5 @@
+<img src="docs/logo.png" alt="BriefSafe logo" width="80" align="right" />
+
 # BriefSafe
 
 **The cloud understands your letter. Only your device knows who you are.**
