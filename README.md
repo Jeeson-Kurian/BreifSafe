@@ -100,7 +100,7 @@ The evaluation has already found and fixed real gaps: unlabelled mobile numbers,
 
 ### Tested with people
 
-Five testers used the live app with a sample letter: **5/5** correctly said what the letter wants and found the deadline, in a median of **3 minutes**, and rated their trust that their data stayed private **4.6/5**. One asked for the deadline to stand out more, which led to the "Next deadline" banner. Small sample, recruited by the developer, sample letters only: see [docs/USER_STUDY.md](docs/USER_STUDY.md).
+Five testers used the live app with a sample letter: **5/5** correctly said what the letter wants and found the deadline, in a median of **3 minutes**, and rated their trust that their data stayed private **4.6/5**. "It would be better if the deadline stood out a bit more," said Aljihan, which led to the "Next deadline" banner. "The original letter was a bit confusing. With the app, I could understand the important parts without having to read everything." (Christo) Small sample, recruited by the developer, sample letters only: see [docs/USER_STUDY.md](docs/USER_STUDY.md).
 
 ### Tested live
 

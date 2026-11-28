@@ -37,17 +37,19 @@ Use two different sample letters so the same letter is never read twice.
 
 A short version of the protocol above: each tester used the live app with one sample letter (no "without the app" condition) and answered two questions, what the letter wants and the deadline.
 
-| # | Letter | Time with app | What it wants | Deadline | Trust (1–5) | Feedback (tester's words) |
-|---|---|---|---|---|---|---|
-| 1 | Parking fine | 1:40 | ✓ | ✓ | 5 | "I really like how this app makes complicated official letters easy to understand. It clearly explains what the letter means, what I need to do, and the important deadlines. It feels simple, reliable, and safe to use." |
-| 2 | Parking fine | 3:25 | ✓ | ✓ | 5 | "It was pretty easy to understand. I could quickly find out how much I needed to pay and when." |
-| 3 | Tax office | 3:20 | ✓ | ✓ | 4 | "The explanation was clear. It would be better if the deadline stood out a bit more." |
-| 4 | Parking fine | 3:00 | ✓ | ✓ | 4 | "I understood what the letter was about and what I had to do. But I would probably check the payment details once more before paying." |
-| 5 | Tax office | 2:00 | ✓ | ✓ | 5 | "The original letter was a bit confusing. With the app, I could understand the important parts without having to read everything." |
+| # | Tester | Letter | Time with app | What it wants | Deadline | Trust (1–5) | Feedback (tester's words) |
+|---|---|---|---|---|---|---|---|
+| 1 | Justin | Parking fine | 1:40 | ✓ | ✓ | 5 | "I really like how this app makes complicated official letters easy to understand. It clearly explains what the letter means, what I need to do, and the important deadlines. It feels simple, reliable, and safe to use." |
+| 2 | Abhishek | Parking fine | 3:25 | ✓ | ✓ | 5 | "It was pretty easy to understand. I could quickly find out how much I needed to pay and when." |
+| 3 | Aljihan | Tax office | 3:20 | ✓ | ✓ | 4 | "The explanation was clear. It would be better if the deadline stood out a bit more." |
+| 4 | Main Joe | Parking fine | 3:00 | ✓ | ✓ | 4 | "I understood what the letter was about and what I had to do. But I would probably check the payment details once more before paying." |
+| 5 | Christo | Tax office | 2:00 | ✓ | ✓ | 5 | "The original letter was a bit confusing. With the app, I could understand the important parts without having to read everything." |
 
 **Summary:** 5 testers, 5/5 correct on both questions, median time 3:00 (range 1:40–3:25), average trust 4.6/5.
 
-**Acted on:** tester 3's feedback led to a "Next deadline" banner at the top of every result.
+Testers agreed to be quoted by first name.
+
+**Acted on:** Aljihan's feedback led to a "Next deadline" banner at the top of every result.
 
 **Limits:** small sample; testers recruited by the developer (one is a family member); no comparison without the app; sample letters only, not the testers' own letters.
 

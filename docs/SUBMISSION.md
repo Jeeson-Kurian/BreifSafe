@@ -17,7 +17,7 @@ BriefSafe reads a photo of a German official letter and, before anything is sent
 
 ## Accomplishments
 - The evaluation found real gaps (unlabelled mobile numbers, Jobcenter numbers, names after "Ihr Kind") that unit tests had missed; all fixed and now guarded by CI.
-- Five testers used the live app with a sample letter: all five correctly named what the letter wants and the deadline, in a median of 3 minutes, and rated their trust that their data stayed private at 4.6/5. One asked for the deadline to stand out more, so every result now opens with a "Next deadline" banner. (Small sample, recruited by me, sample letters only; details in docs/USER_STUDY.md.)
+- Five testers used the live app with a sample letter: all five correctly named what the letter wants and the deadline, in a median of 3 minutes, and rated their trust that their data stayed private at 4.6/5. Aljihan said "It would be better if the deadline stood out a bit more", so every result now opens with a "Next deadline" banner. Christo: "The original letter was a bit confusing. With the app, I could understand the important parts without having to read everything." (Small sample, recruited by me, sample letters only; details in docs/USER_STUDY.md.)
 
 ## Challenges
 - `PREFER_ON_DEVICE` would silently send raw text to the cloud when Nano is missing, so we made routing explicit and fail-closed.
