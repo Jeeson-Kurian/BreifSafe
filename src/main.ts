@@ -527,9 +527,25 @@ function renderResult(e: LetterExplanation, route: ExplainRoute): void {
   const sender = e.sender && e.sender !== 'Unknown sender' ? e.sender : null;
   const documentType = e.documentType && e.documentType !== 'Letter' ? e.documentType : triage.category !== 'information' ? triage.label : 'Letter';
 
+  // User testing: "It would be better if the deadline stood out a bit more."
+  // The nearest upcoming deadline is repeated at the top, with its source.
+  const allDates = [...new Set([...e.deadlines.map((d) => d.date), ...extra.map((c) => c.date)])].sort();
+  const nextDate = allDates.find((d) => daysUntil(d) >= 0) ?? null;
+  const nextDeadline = nextDate
+    ? h(
+        'div',
+        { class: `next-deadline ${deadlineGrounding(nextDate, state.text, state.deadlines)}`, role: 'note' },
+        h('span', { class: 'next-deadline-label' }, 'Next deadline'),
+        h('strong', { class: 'next-deadline-date' }, nextDate),
+        h('span', {}, countdown(nextDate)),
+        h('span', { class: 'badge' }, GROUNDING_BADGE[deadlineGrounding(nextDate, state.text, state.deadlines)]),
+      )
+    : null;
+
   replaceChildren(
     el.result,
     h('div', { class: 'result-head' }, h('span', { class: `urgency urgency-${e.urgency}` }, urgencyLabel(e.urgency)), readAloudButton(e, outputLang)),
+    nextDeadline,
     h('p', { class: 'meta' }, sender ? `${sender} · ${documentType}` : documentType),
     h('p', { class: 'summary' }, e.summary),
     deadlineRows.length

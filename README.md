@@ -98,6 +98,10 @@ These letters come from templates written alongside the detectors, so read the n
 
 The evaluation has already found and fixed real gaps: unlabelled mobile numbers, Jobcenter BG numbers, and names introduced by "Ihr Kind" or "die klagende Partei".
 
+### Tested with people
+
+Five testers used the live app with a sample letter: **5/5** correctly said what the letter wants and found the deadline, in a median of **3 minutes**, and rated their trust that their data stayed private **4.6/5**. One asked for the deadline to stand out more, which led to the "Next deadline" banner. Small sample, recruited by the developer, sample letters only: see [docs/USER_STUDY.md](docs/USER_STUDY.md).
+
 ### Tested live
 
 On 26 Nov 2026 the full pipeline ran end to end in Chrome 157 on Windows with Gemini Nano on the device and `gemini-3.5-flash-lite` through Firebase AI Logic (App Check enforced): all three sample letters through the cloud and offline, reply drafting with a note containing a name, IBAN and customer number, read-aloud, calendar export and the privacy receipt. Payloads were checked in the ledger: no real names, IBANs or reference numbers left the device.

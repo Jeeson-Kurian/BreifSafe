@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.3 – 2026-11
+
+- "Next deadline" banner at the top of every result, with its source (found, calculated or inferred), after user-test feedback that the deadline should stand out more
+- User-test results (5 testers) in docs/USER_STUDY.md, README and the submission draft
+
 ## 1.1.2 – 2026-11
 
 Found by a photo test: a fictional letter rendered as a phone photo (tilted, uneven light, blur, JPEG), read with Tesseract and run through the rules (`eval/photo/make_photo.py`):
