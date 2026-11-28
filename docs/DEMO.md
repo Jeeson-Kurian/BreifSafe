@@ -1,18 +1,21 @@
-# Demo script (under 3 minutes)
+# Demo video script (about 2:50)
 
-**Setup:** Chrome with Gemini Nano downloaded, BriefSafe deployed, a printed copy of the *parking fine* sample, phone camera or webcam, DevTools Network tab ready in a second window.
+Live app: https://briefsafe-45263.web.app, desktop Chrome with Gemini Nano downloaded, sample letters only. Title and quote cards are in `docs/video/`. Waiting time is cut in editing; results are never faked.
 
-| Time | Show | Say |
+| Time | On screen | Voice-over |
 |---|---|---|
-| 0:00 | Printed letter on a desk | "This is a *Strafverfügung*. If you don't speak German, you have two weeks to understand it, and pasting it into a chatbot means uploading your name, address and bank details." |
-| 0:15 | Take photo in BriefSafe | "BriefSafe reads it in the browser. The photo never leaves this laptop." |
-| 0:25 | Quick look card | "Before anything is sent, it already knows: a fine, act soon, deadline in two weeks." |
-| 0:35 | Review step, switch to *You see vs. cloud sees*, hover a name | "Rules and Gemini Nano, on-device, find my name, address, licence plate, IBAN. Left is what I see. Right is everything the cloud will ever get." |
-| 0:50 | Untick the case number, then try to untick the IBAN | "I decide what stays. Bank and ID numbers can't be sent, ever." |
-| 1:15 | Choose Turkish, click Send | "Gemini in the cloud does the heavy lifting on the redacted text." |
-| 1:35 | Result | "Plain explanation, two options: pay €60 or object within two weeks. My name and IBAN are back in the answer, put back on my device." |
-| 1:55 | Deadlines with *Found in letter* badge, .ics download | "Deadlines are checked against the letter itself, not just trusted from the AI. One click into my calendar." |
-| 2:05 | Draft reply: *Ask for more time* | "And I can answer: a formal German reply, written from placeholders, completed on my device." |
-| 2:20 | Privacy receipt | "Every step, where it ran, the exact characters that left the device, with their hash." |
-| 2:30 | Toggle *Simulate offline*, Explain again | "No signal? Gemini Nano explains it on-device." |
-| 2:40 | One line from a user-test participant, then logo | "The cloud understands your letter. Only your device knows who you are." |
+| 0:00 | Title card 1 | — |
+| 0:05 | Me, face to camera | "Hi, I'm Jeeson. I run a German language institute and I'm doing my master's in AI and Cybersecurity in Austria. About one in five people living here isn't an Austrian citizen — and we all get these letters. Formal German is hard even for native speakers. There's a deadline, and missing it costs money. So people panic — and paste the letter into a chatbot, name and bank details included, even though they know it isn't safe. That's exactly why I built BriefSafe." |
+| 0:28 | Click *Municipality: parking fine (AT)*, quick look | "Here's a fictional parking fine. Before anything is sent anywhere, I get a quick look — on my laptop. It's a fine, it's urgent, and here's the deadline." |
+| 0:39 | Title card 2 | — |
+| 0:43 | *You see vs. cloud sees*, zoom on placeholders, scroll *Detected personal data* | "On the left is my letter. On the right is exactly what the cloud will receive. Names, addresses, the bank account, the case number — all replaced with placeholders. This happens on my device, with clear rules plus Gemini Nano, Google's AI running inside Chrome." |
+| 1:05 | Privacy ledger: *Nothing has left this device.* | "The privacy ledger keeps score. Right now: nothing has left this device." |
+| 1:10 | Title card 3 | — |
+| 1:14 | *Explain in* languages, *Send gate passed*, *Send redacted text to Gemini*, *Next deadline* banner, summary, *Add to calendar (.ics)* | "That's the idea: private work happens on my device, heavy thinking happens in the cloud. One last check blocks the request if any bank or ID number slipped through. Then Gemini, through Firebase AI Logic, explains the letter in plain language — in twelve languages. The next deadline is right at the top, checked against the letter itself. One click, and it's in my calendar." |
+| 1:44 | Expand the *CLOUD AI Explain* ledger entry | "Every cloud call is logged — the exact text, with a fingerprint I can download as a receipt." |
+| 1:52 | *Reply to this letter* → *Ask for more time*, signature field, *Draft reply*, *Read aloud* | "It helps me act, too. It drafts a polite reply in German — my name is added on my device, never sent. And it can read everything out loud." |
+| 2:07 | Tick *Simulate offline (on-device only)*, explain again | "And with no internet at all? Gemini Nano explains the letter right here. Nothing is sent." |
+| 2:18 | Quote card (Aljihan), then the *Next deadline* banner | "I tested it with five people. All five understood what the letter wanted and found the deadline — in about three minutes — and rated their trust four point six out of five. Aljihan said the deadline should stand out more… so now, it does." |
+| 2:29 | Tester clip (their own words) or quote card (Christo) | — |
+| 2:36 | Title card 4 | — |
+| 2:40 | Live link and repo link | "Next: Android, so it runs on the phone you photograph letters with. BriefSafe. The cloud understands your letter. Only your device knows who you are." |

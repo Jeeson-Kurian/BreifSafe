@@ -6,7 +6,7 @@
 
 BriefSafe explains official German letters (tax office, municipality, insurer, landlord, court) in your language and helps you answer them. Names, addresses, IBANs, tax and social security numbers are removed **on your device** first. Only the redacted text reaches Gemini in the cloud, and your data is put back into the answer locally.
 
-> Built for **#BuildHybridAI 2026** · Firebase AI Logic hybrid inference · Web (Chrome)
+> Built for **#BuildHybridAI 2026** · Firebase AI Logic hybrid inference · Web (Chrome) · **Live: [briefsafe-45263.web.app](https://briefsafe-45263.web.app)**
 
 [![CI](https://github.com/Jeeson-Kurian/BreifSafe/actions/workflows/ci.yml/badge.svg)](https://github.com/Jeeson-Kurian/BreifSafe/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
@@ -31,6 +31,10 @@ BriefSafe explains official German letters (tax office, municipality, insurer, l
 
 ---
 
+## Why I built this
+
+I'm Jeeson. I run a German language institute and I'm doing my master's in AI and Cybersecurity in Austria. Official letters are where both of those worlds meet: formal German that is hard even for native speakers, a deadline, and a real cost if you miss it. A lot of people deal with that by pasting the letter into a chatbot, with their name, address and bank details in it. BriefSafe is my attempt to get the explanation without giving that away.
+
 ## The problem
 
 On 1 January 2026, 1,881,309 people with a foreign citizenship lived in Austria, 20.4 % of the population ([Statistik Austria](https://www.statistik.at/fileadmin/announcement/2026/08/20260629Demographie.pdf)). At the end of 2025, about 14.07 million foreign nationals were registered in Germany ([Destatis, Ausländerzentralregister](https://www.destatis.de/DE/Themen/Gesellschaft-Umwelt/Bevoelkerung/Migration-Integration/auslaenderstatistik-stichtag.html)). Many of them receive official letters in a language they are still learning. These letters have deadlines: a missed objection period makes a fine final, a missed document request costs a tax refund, an ignored reminder turns into fees.
@@ -49,7 +53,7 @@ Pasting the letter into a chatbot works, but it uploads the most sensitive data 
 | Placeholder check, rehydrate | Browser | — | Yes, never leaves the tab |
 | Offline explanation | Gemini Nano | `ONLY_ON_DEVICE` | Redacted text only |
 
-Each model does what it is best at: the small on-device model handles everything that needs the raw letter, the large cloud model does the reasoning and language work on text that contains no identity.
+The small on-device model handles everything that needs the raw letter; the large cloud model does the reasoning and language work on text that no longer says who you are.
 
 **Why explicit `ONLY_*` modes and not `PREFER_ON_DEVICE`?** `PREFER_*` falls back silently. For BriefSafe that would mean the raw letter *could* reach the cloud whenever Gemini Nano is missing. Raw-text steps therefore fail closed with `ONLY_ON_DEVICE`, and the app routes explicitly, so the privacy receipt states the true source of every call.
 
@@ -84,7 +88,7 @@ flowchart LR
     end
 ```
 
-## Measured, not claimed
+## How well the redaction works
 
 `npm run eval` generates 400 fictional, labelled letters (8 letter types, 3,250 personal-data items with valid check digits) and runs the real redactor on them. CI fails if a gate is missed.
 
@@ -96,7 +100,7 @@ flowchart LR
 
 These letters come from templates written alongside the detectors, so read the numbers as a regression test, not as real-world accuracy. The known gap is names in running text without any cue ("Ihre Ansprechpartnerin ist …"); Gemini Nano and the review step exist for exactly those. Independent letters can be added to `eval/external/` (fictional) or `eval/private/` (real, git-ignored). Full report: [eval/REPORT.md](eval/REPORT.md).
 
-The evaluation has already found and fixed real gaps: unlabelled mobile numbers, Jobcenter BG numbers, and names introduced by "Ihr Kind" or "die klagende Partei".
+The evaluation has already found and fixed real gaps: unlabelled mobile numbers, Jobcenter BG numbers, and names introduced by "Ihr Kind" or "die klagende Partei". A fictional letter rendered as a phone photo ([eval/photo](eval/photo/make_photo.py)) found more: OCR puts a blank line after "Frau", which let a first name through, and "Klagenfurt" contains the court keyword "klage". Both are fixed and tested.
 
 ### Tested with people
 
@@ -104,9 +108,9 @@ Five testers used the live app with a sample letter: **5/5** correctly said what
 
 ### Tested live
 
-On 26 Nov 2026 the full pipeline ran end to end in Chrome 157 on Windows with Gemini Nano on the device and `gemini-3.5-flash-lite` through Firebase AI Logic (App Check enforced): all three sample letters through the cloud and offline, reply drafting with a note containing a name, IBAN and customer number, read-aloud, calendar export and the privacy receipt. Payloads were checked in the ledger: no real names, IBANs or reference numbers left the device.
+On 26 Nov 2026 I ran the full pipeline end to end in Chrome 157 on Windows with Gemini Nano on the device and `gemini-3.5-flash-lite` through Firebase AI Logic (App Check enforced): all three sample letters through the cloud and offline, reply drafting with a note containing a name, IBAN and customer number, read-aloud, calendar export and the privacy receipt. Payloads were checked in the ledger: no real names, IBANs or reference numbers left the device.
 
-That run found four real issues, all fixed in 1.1.1 and covered by tests where they are testable: sending was possible while Gemini Nano was still checking for names; a deadline counted from "binnen zwei Wochen" was labelled *Found in letter*; the model once counted a period from today instead of the letter date; and replies left the signature for the user to fill in. See [CHANGELOG.md](CHANGELOG.md).
+That run found four issues, all fixed in 1.1.1 and covered by tests where they are testable: sending was possible while Gemini Nano was still checking for names; a deadline counted from "binnen zwei Wochen" was labelled *Found in letter*; the model once counted a period from today instead of the letter date; and replies left the signature for the user to fill in. See [CHANGELOG.md](CHANGELOG.md).
 
 ## Safeguards
 
@@ -206,6 +210,10 @@ public/          Icons, web manifest, service worker
 - Android app with Gemini Nano through Firebase AI Logic
 - PDF letters (text layer read in the browser)
 - Local directory of free counselling services
+
+## How this was built
+
+I built BriefSafe during the hackathon with Claude (Anthropic) as an AI coding assistant; commits where it helped carry a `Co-Authored-By` line. I set up Firebase, AI Logic and App Check, tested every feature live in Chrome with Gemini Nano, ran the user tests, and decided what to fix and what to ship. The test letters, sample letters and test photo are fictional.
 
 ## License
 

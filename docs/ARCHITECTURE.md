@@ -72,7 +72,7 @@ The user's optional note is redacted *together with* the letter (joined by a sep
 
 - **Found in letter**: the date is written in the letter.
 - **Calculated from the letter**: the date follows from a stated period counted from the letter date; the UI adds that the legal start may be the delivery date.
-- **Inferred by AI, check it**: the model produced a date we cannot find.
+- **Inferred by AI, check it**: the model produced a date the parser cannot find in the letter.
 
 The cloud prompt states the letter date parsed on the device, so the model counts periods from it rather than from today.
 

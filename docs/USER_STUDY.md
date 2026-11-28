@@ -8,7 +8,7 @@ International students or residents in Austria or Germany who receive official l
 
 ## Consent (read out, get a "yes")
 
-> We are testing an app that explains official German letters. We will time how long you take and ask three questions. You can stop at any time. We do not record your name. If you use your own letter, it stays on this laptop and you can delete it afterwards. May we quote what you say, without your name?
+> I'm testing an app that explains official German letters. I'll time how long you take and ask a few questions. You can stop at any time. If you use your own letter, it stays on this laptop and you can delete it afterwards. May I quote what you say, and may I use your first name?
 
 Never collect or commit a participant's real letter. Use the fictional samples unless they choose to use their own on the test laptop.
 
