@@ -1,0 +1,83 @@
+name: Mobile
+
+# Verifies the React Native counsellor app and builds an installable Android
+# test APK. Runs on the mobile branch only, so main stays as submitted.
+on:
+  push:
+    branches: [mobile]
+    paths: ['mobile/**', 'src/core/**', 'tests/**', '.github/workflows/mobile.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck and bundle
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Keep the resolved lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-package-lock
+          path: mobile/package-lock.json
+      - name: Typecheck (app + shared core)
+        run: npx tsc --noEmit
+      - name: Expo doctor (advisory)
+        run: npx expo-doctor
+        continue-on-error: true
+      - name: Bundle for Android (Metro + Hermes bytecode)
+        run: npx expo export --platform android --output-dir dist-check
+
+  android:
+    name: Android test APK
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_APPCHECK_PROVIDER: debug
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+    steps:
+      - name: Free disk space
+        working-directory: /
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL" && df -h /
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Firebase config
+        run: node scripts/write-google-services.mjs
+      - name: Generate the native project
+        run: npx expo prebuild --platform android --no-install
+      - name: Build release APK (arm64, debug-signed, App Check debug provider)
+        working-directory: mobile/android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: briefsafe-counsellor-android-test
+          path: mobile/android/app/build/outputs/apk/release/*.apk
+          retention-days: 14

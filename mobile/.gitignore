@@ -1,0 +1,19 @@
+node_modules/
+.expo/
+dist/
+dist-check/
+web-build/
+android/
+ios/
+*.apk
+*.aab
+*.ipa
+
+# Firebase native config: provided locally, by CI secrets or EAS file env vars.
+google-services.json
+GoogleService-Info.plist
+
+.env
+.env.local
+*.keystore
+!debug.keystore

@@ -1,0 +1,22 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_APPCHECK_PROVIDER": "debug" }
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": { "buildType": "apk" },
+      "env": { "EXPO_PUBLIC_APPCHECK_PROVIDER": "debug" }
+    },
+    "production": {
+      "env": { "EXPO_PUBLIC_APPCHECK_PROVIDER": "attestation" }
+    }
+  }
+}

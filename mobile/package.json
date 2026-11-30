@@ -1,0 +1,49 @@
+{
+  "name": "briefsafe-counsellor",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BriefSafe for counsellors: explain official German letters with a client, personal data removed on the phone first.",
+  "author": "Jeeson Kurian",
+  "license": "MIT",
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "ios": "expo run:ios",
+    "typecheck": "tsc --noEmit",
+    "bundle:android": "expo export --platform android --output-dir dist-check --clear",
+    "doctor": "expo-doctor"
+  },
+  "react-native-executorch": {
+    "features": ["privacyFilter"]
+  },
+  "expo": {
+    "install": {
+      "exclude": ["react-native-worklets"]
+    }
+  },
+  "dependencies": {
+    "@infinitered/react-native-mlkit-text-recognition": "6.0.0",
+    "@react-native-firebase/ai": "27.2.0",
+    "@react-native-firebase/app": "27.2.0",
+    "@react-native-firebase/app-check": "27.2.0",
+    "expo": "~57.0.34",
+    "expo-build-properties": "~57.0.24",
+    "expo-crypto": "~57.0.4",
+    "expo-dev-client": "~57.0.22",
+    "expo-file-system": "~57.0.7",
+    "expo-image-picker": "~57.0.22",
+    "expo-screen-capture": "~57.0.4",
+    "expo-status-bar": "~57.0.1",
+    "react": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-blob-util": "^0.25.0",
+    "react-native-executorch": "0.11.1",
+    "react-native-safe-area-context": "~5.7.0",
+    "react-native-worklets": "0.13.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.2",
+    "typescript": "~6.0.3"
+  }
+}
