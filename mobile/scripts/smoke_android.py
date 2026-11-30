@@ -105,6 +105,11 @@ def tap_where(attribute: str, value: str) -> None:
     tap_node(node)
 
 
+def assert_alive() -> None:
+    if not adb("shell", "pidof", PACKAGE, check=False).strip():
+        raise AssertionError("The app is not running.")
+
+
 def launch() -> None:
     adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
     # The process starts asynchronously; give it time before checking on it.
