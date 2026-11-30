@@ -109,6 +109,13 @@ def type_text(text: str) -> None:
 
 def launch() -> None:
     adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
+    # The process starts asynchronously; give it time before checking on it.
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        if adb("shell", "pidof", PACKAGE, check=False).strip():
+            return
+        time.sleep(1)
+    raise AssertionError("The app process did not start within 30 s.")
 
 
 def step(name: str) -> None:
