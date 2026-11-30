@@ -119,9 +119,18 @@ def assert_alive() -> None:
 
 
 def type_text(text: str) -> None:
-    # `input text` needs spaces as %s; the letter uses no other special characters.
-    adb("shell", "input", "text", text.replace(" ", "%s"))
+    # `input text` needs spaces as %s, and slow emulators drop characters from
+    # long strings, so the text goes in a few words at a time.
+    words = text.split(" ")
+    for i in range(0, len(words), 3):
+        chunk = " ".join(words[i : i + 3]) + (" " if i + 3 < len(words) else "")
+        adb("shell", "input", "text", chunk.replace(" ", "%s"))
+        time.sleep(0.6)
     time.sleep(1)
+    field = next((n for n in screen().iter("node") if n.get("class") == "android.widget.EditText"), None)
+    typed = field.get("text", "") if field is not None else ""
+    if typed != text:
+        raise AssertionError(f"Typing failed. Expected {text!r}, the field holds {typed!r}")
 
 
 def launch() -> None:
