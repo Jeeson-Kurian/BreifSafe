@@ -14,7 +14,7 @@ import { AppState } from 'react-native';
 import { CounsellorSession, type SessionSnapshot } from '../engine/session';
 import { sha256 } from '../platform/crypto';
 import { cloudExplainer } from '../platform/firebase';
-import { mlKitRecognizer } from '../platform/ocr';
+import { deviceRecognizer } from '../platform/ocr';
 import { usePrivacyModel } from '../platform/privacy-model';
 
 interface SessionContextValue {
@@ -28,7 +28,7 @@ const SessionContext = createContext<SessionContextValue | null>(null);
 export function SessionProvider({ children }: { children: ReactNode }) {
   const sessionRef = useRef<CounsellorSession | null>(null);
   if (!sessionRef.current) {
-    sessionRef.current = new CounsellorSession({ recognizer: mlKitRecognizer, cloud: cloudExplainer, hash: sha256 });
+    sessionRef.current = new CounsellorSession({ recognizer: deviceRecognizer, cloud: cloudExplainer, hash: sha256 });
   }
   const session = sessionRef.current;
   const external = useRef(0);

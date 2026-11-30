@@ -9,5 +9,5 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": false
   },
-  "include": ["index.ts", "src/**/*.ts", "src/**/*.tsx", "../src/core/**/*.ts"]
+  "include": ["index.ts", "src/**/*.ts", "src/**/*.tsx", "modules/**/*.ts", "../src/core/**/*.ts"]
 }

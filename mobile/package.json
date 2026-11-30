@@ -15,15 +15,18 @@
     "doctor": "expo-doctor"
   },
   "react-native-executorch": {
-    "features": ["privacyFilter"]
+    "features": [
+      "privacyFilter"
+    ]
   },
   "expo": {
     "install": {
-      "exclude": ["react-native-worklets"]
+      "exclude": [
+        "react-native-worklets"
+      ]
     }
   },
   "dependencies": {
-    "@infinitered/react-native-mlkit-text-recognition": "6.0.0",
     "@react-native-firebase/ai": "27.2.0",
     "@react-native-firebase/app": "27.2.0",
     "@react-native-firebase/app-check": "27.2.0",
