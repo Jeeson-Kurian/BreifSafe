@@ -19,7 +19,8 @@ import {
   normaliseExplanation,
   rehydrateExplanation,
 } from '../core/explanation.ts';
-import { enforceIntegrity, integrityRetryNote, mapStrings, neutraliseUnknown } from '../core/integrity.ts';
+import { callCloudWithContract } from '../core/cloud-contract.ts';
+import { enforceIntegrity, mapStrings, neutraliseUnknown } from '../core/integrity.ts';
 import { extractJson } from '../core/json.ts';
 import type { PrivacyLedger } from '../core/ledger.ts';
 import { redact, rehydrate, residualHighRisk, type RedactOptions } from '../core/redactor.ts';
@@ -88,12 +89,8 @@ export interface ExplainResult {
   explanation: LetterExplanation;
 }
 
-/**
- * Calls the cloud model with a redacted payload, enforcing the placeholder
- * contract: harmless variants are repaired, invented placeholders trigger one
- * retry with a stricter note, anything still unknown is neutralised.
- */
-async function cloudJson<T>(
+/** Calls a cloud model through the shared placeholder contract (src/core/cloud-contract.ts). */
+function cloudJson<T>(
   step: string,
   payload: string,
   model: GenerativeModel,
@@ -102,24 +99,15 @@ async function cloudJson<T>(
   normalise: (parsed: unknown) => T,
   ledger: PrivacyLedger,
 ): Promise<{ value: T; note: string }> {
-  let attemptPayload = payload;
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    // Recorded before the call: the ledger reflects what was sent even if the request fails.
-    await ledger.record({ step: attempt === 1 ? step : `${step} (retry)`, route: 'cloud', model: `${modelName} (ONLY_IN_CLOUD)`, payload: attemptPayload });
-    const result = await model.generateContent(attemptPayload);
-    const checked = enforceIntegrity(normalise(extractJson(result.response.text())), mapping);
-    if (checked.unknown.length === 0) {
-      return { value: checked.value, note: `Placeholder check passed (${checked.repairs} repaired).` };
-    }
-    if (attempt === 2) {
-      return {
-        value: mapStrings(checked.value, (s) => neutraliseUnknown(s, checked.unknown)),
-        note: `Placeholder check: ${checked.unknown.length} unknown token(s) removed after retry.`,
-      };
-    }
-    attemptPayload = payload + integrityRetryNote(checked.unknown, mapping);
-  }
-  throw new Error('unreachable');
+  return callCloudWithContract({
+    step,
+    payload,
+    modelLabel: `${modelName} (ONLY_IN_CLOUD)`,
+    mapping,
+    normalise,
+    ledger,
+    generate: async (p) => (await model.generateContent(p)).response.text(),
+  });
 }
 
 export async function explainLetter(

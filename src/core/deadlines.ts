@@ -7,6 +7,7 @@
  * as "found in the letter" or "inferred by AI - check it".
  */
 import type { DeadlineCandidate } from './types.ts';
+import { LETTER_CHARS } from './unicode.ts';
 
 const MONTHS: Readonly<Record<string, number>> = {
   januar: 1, jänner: 1, jän: 1, jan: 1, februar: 2, feber: 2, feb: 2, märz: 3, mär: 3, mrz: 3,
@@ -63,11 +64,14 @@ export function findDates(text: string): ParsedDate[] {
  * "Wien, am 12. November 2026". Falls back to the first date in the first
  * third of the letter, where the header sits.
  */
+/** "Datum: …" or "Klagenfurt, am …" right before a date marks the letter date. */
+const LETTER_DATE_CUE = new RegExp(`(?:Datum\\s*:?\\s*|[${LETTER_CHARS}],\\s*(?:am\\s+)?)$`, 'u');
+
 export function findLetterDate(text: string): string | null {
   const dates = findDates(text);
   for (const d of dates) {
     const before = text.slice(Math.max(0, d.start - 40), d.start);
-    if (/(?:Datum\s*:?\s*|\p{L},\s*(?:am\s+)?)$/u.test(before)) {
+    if (LETTER_DATE_CUE.test(before)) {
       return d.date;
     }
   }

@@ -7,11 +7,15 @@
  */
 import type { LedgerEntry, Route } from './types.ts';
 
-export async function sha256Hex(payload: string): Promise<string> {
+/** SHA-256 of the UTF-8 bytes of a string, as lower-case hex. */
+export type Hasher = (payload: string) => Promise<string>;
+
+/** Web Crypto implementation (browsers, Node). React Native injects its own. */
+export const sha256Hex: Hasher = async (payload) => {
   const bytes = new TextEncoder().encode(payload);
   const digest = await globalThis.crypto.subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
+};
 
 export interface RecordInput {
   step: string;
@@ -25,7 +29,12 @@ export interface RecordInput {
 export class PrivacyLedger {
   readonly #entries: LedgerEntry[] = [];
   readonly #listeners = new Set<(entries: readonly LedgerEntry[]) => void>();
+  readonly #hash: Hasher;
   #nextId = 1;
+
+  constructor(options: { hash?: Hasher } = {}) {
+    this.#hash = options.hash ?? sha256Hex;
+  }
 
   get entries(): readonly LedgerEntry[] {
     return this.#entries;
@@ -44,7 +53,7 @@ export class PrivacyLedger {
       charsSentOffDevice: isCloud ? (input.payload ?? '').length : 0,
       ...(input.model !== undefined ? { model: input.model } : {}),
       ...(isCloud && input.payload !== undefined
-        ? { payloadSha256: await sha256Hex(input.payload), payloadPreview: input.payload }
+        ? { payloadSha256: await this.#hash(input.payload), payloadPreview: input.payload }
         : {}),
       ...(input.note !== undefined ? { note: input.note } : {}),
     };

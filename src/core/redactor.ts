@@ -9,6 +9,7 @@
  */
 import { detectWithRules, HIGH_RISK_KINDS } from './detectors.ts';
 import type { Detection, EntityKind, RedactionResult } from './types.ts';
+import { LETTER_OR_DIGIT_CHARS } from './unicode.ts';
 
 /** Priority when two detections cover exactly the same span. */
 const KIND_PRIORITY: Readonly<Record<EntityKind, number>> = {
@@ -32,7 +33,7 @@ function escapeRegex(s: string): string {
 export function findAllOccurrences(text: string, needle: string, kind: EntityKind, source: Detection['source']): Detection[] {
   const trimmed = needle.trim();
   if (trimmed.length < 2) return [];
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(trimmed)}(?![\\p{L}\\p{N}])`, 'gu');
+  const re = new RegExp(`(?<![${LETTER_OR_DIGIT_CHARS}])${escapeRegex(trimmed)}(?![${LETTER_OR_DIGIT_CHARS}])`, 'gu');
   return [...text.matchAll(re)].map((m) => ({
     start: m.index,
     end: m.index + m[0].length,

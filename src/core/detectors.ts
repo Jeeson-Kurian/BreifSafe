@@ -10,13 +10,12 @@
  */
 import { IBAN_LENGTHS, isValidAustrianSvnr, isValidGermanTaxId, isValidIban } from './checksums.ts';
 import type { Detection, EntityKind } from './types.ts';
+import { LOWER_CHARS, UPPER_CHARS } from './unicode.ts';
 
 // Unicode classes (all regexes using them carry the `u` flag) so names such as
 // "Ayşe", "Łukasz" or "Đorđević" are redacted whole, not cut at the first
 // non-German letter.
-const UPPER = String.raw`\p{Lu}`;
-const LOWER = String.raw`\p{Ll}`;
-const NAME_WORD = `${UPPER}[${LOWER}'’]+(?:-${UPPER}[${LOWER}'’]+)?`;
+const NAME_WORD = `[${UPPER_CHARS}][${LOWER_CHARS}'’]+(?:-[${UPPER_CHARS}][${LOWER_CHARS}'’]+)?`;
 const TITLES = String.raw`(?:(?:Dr|Mag|Prof|Ing|Dipl\.-Ing|DI|DDr|Univ\.-Prof)\.?\s+)*`;
 
 function escapeRegex(s: string): string {
@@ -27,11 +26,24 @@ function detection(text: string, start: number, end: number, kind: EntityKind): 
   return { start, end, kind, text: text.slice(start, end), source: 'rule' };
 }
 
+/**
+ * Span of capture group `group` in a match. Every pattern in this file keeps
+ * the group it collects at the *end* of the match (trailing context goes into
+ * a lookahead), so the span follows from the match alone. This avoids the
+ * `d` (hasIndices) flag, which some mobile JavaScript engines do not support.
+ */
+function groupSpan(m: RegExpExecArray, group: number): [number, number] | null {
+  const value = m[group];
+  if (value === undefined || !m[0].endsWith(value)) return null;
+  const end = m.index + m[0].length;
+  return [end - value.length, end];
+}
+
 /** Collects capture group `group` (or the whole match) of every match. */
 function collect(text: string, re: RegExp, kind: EntityKind, group = 0, accept?: (value: string) => boolean): Detection[] {
   const out: Detection[] = [];
   for (const m of text.matchAll(re)) {
-    const span = m.indices?.[group];
+    const span = groupSpan(m, group);
     if (!span) continue;
     const [start, end] = span;
     const value = text.slice(start, end);
@@ -100,10 +112,10 @@ const LABELS: ReadonlyArray<[EntityKind, readonly string[]]> = [
 ];
 
 const LABEL_RE = new RegExp(
-  `(?<![${UPPER}${LOWER}])(${LABELS.flatMap(([, l]) => l)
+  `(?<![${UPPER_CHARS}${LOWER_CHARS}])(${LABELS.flatMap(([, l]) => l)
     .sort((a, b) => b.length - a.length)
     .map(escapeRegex)
-    .join('|')})(?![${LOWER}])`,
+    .join('|')})(?![${LOWER_CHARS}])`,
   'gu',
 );
 
@@ -149,7 +161,7 @@ export function detectLabelledIdentifiers(text: string): Detection[] {
   // BICs carry no digits, so they get their own pattern instead of takeIdentifier().
   const out: Detection[] = collect(
     text,
-    /\b(?:BIC|SWIFT)(?:[- ]?Code)?\s*:?\s*([A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b/dg,
+    /\b(?:BIC|SWIFT)(?:[- ]?Code)?\s*:?\s*([A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?)\b/g,
     'BIC',
     1,
   );
@@ -167,9 +179,9 @@ export function detectLabelledIdentifiers(text: string): Detection[] {
 export function detectNationalIds(text: string): Detection[] {
   return [
     // German Steuer-ID, printed as 11 digits or 2-3-3-3 groups.
-    ...collect(text, /(?<![\d,.])\d{2} ?\d{3} ?\d{3} ?\d{3}(?!\d|,\d)/dg, 'TAX_ID', 0, isValidGermanTaxId),
+    ...collect(text, /(?<![\d,.])\d{2} ?\d{3} ?\d{3} ?\d{3}(?!\d|,\d)/g, 'TAX_ID', 0, isValidGermanTaxId),
     // Austrian SVNR, printed as "1234 010190" or "1234010190".
-    ...collect(text, /(?<![\d,.])\d{4} ?\d{6}(?!\d|,\d)/dg, 'SOCIAL_SECURITY', 0, isValidAustrianSvnr),
+    ...collect(text, /(?<![\d,.])\d{4} ?\d{6}(?!\d|,\d)/g, 'SOCIAL_SECURITY', 0, isValidAustrianSvnr),
   ];
 }
 
@@ -177,13 +189,13 @@ export function detectNationalIds(text: string): Detection[] {
 
 export function detectContacts(text: string): Detection[] {
   return [
-    ...collect(text, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/dg, 'EMAIL'),
+    ...collect(text, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, 'EMAIL'),
     // International format: +43 664 1234567, 0049 (0)89 123456, +43/1/4000-0
-    ...collect(text, /(?<![\w+])(?:\+|00)(?:43|49|41|39|36|420|421|386)[ /-]?(?:\(0\))?[ /-]?\d{1,5}(?:[ /-]?\d{2,}){1,4}/dg, 'PHONE'),
+    ...collect(text, /(?<![\w+])(?:\+|00)(?:43|49|41|39|36|420|421|386)[ /-]?(?:\(0\))?[ /-]?\d{1,5}(?:[ /-]?\d{2,}){1,4}/g, 'PHONE'),
     // Labelled national numbers: "Tel.: 0463 2700-1234"
-    ...collect(text, /(?:Tel(?:efon)?|Fax|Mobil|Handy|Telefax|Rufnummer)\.?(?:\s*(?:Nr\.?|nummer))?\s*:?\s*(0\d{1,5}(?:[ /-]?\d{2,}){1,4})/dgi, 'PHONE', 1),
+    ...collect(text, /(?:Tel(?:efon)?|Fax|Mobil|Handy|Telefax|Rufnummer)\.?(?:\s*(?:Nr\.?|nummer))?\s*:?\s*(0\d{1,5}(?:[ /-]?\d{2,}){1,4})/gi, 'PHONE', 1),
     // Unlabelled mobile numbers: Austrian 0650–0699, German 015x/016x/017x.
-    ...collect(text, /(?<![\d,.])0(?:6[5-9]\d|1[5-7]\d{1,2})[ /-]?\d{3,4}[ -]?\d{2,5}(?!\d|,\d)/dg, 'PHONE'),
+    ...collect(text, /(?<![\d,.])0(?:6[5-9]\d|1[5-7]\d{1,2})[ /-]?\d{3,4}[ -]?\d{2,5}(?!\d|,\d)/g, 'PHONE'),
   ];
 }
 
@@ -198,21 +210,21 @@ export function detectAddresses(text: string): Detection[] {
     // Compound street names: "Mariannengasse 1", "Heiglhofstraße 70/3", "Dr.-Karl-Renner-Ring 3"
     ...collect(
       text,
-      new RegExp(`(?<![${LOWER}${UPPER}.-])(?:${UPPER}[${LOWER}.]*-)*${UPPER}[${LOWER}]*${STREET_SUFFIX}${HOUSE_NUMBER}`, 'dgu'),
+      new RegExp(`(?<![${LOWER_CHARS}${UPPER_CHARS}.-])(?:[${UPPER_CHARS}][${LOWER_CHARS}.]*-)*[${UPPER_CHARS}][${LOWER_CHARS}]*${STREET_SUFFIX}${HOUSE_NUMBER}`, 'gu'),
       'ADDRESS',
     ),
     // Separate street word: "Neuer Platz 1", "Am Alten Markt 4"
     ...collect(
       text,
-      new RegExp(`(?<![${LOWER}${UPPER}])(?:${UPPER}[${LOWER}]+[ \\t]){1,2}${STREET_WORD}${HOUSE_NUMBER}`, 'dgu'),
+      new RegExp(`(?<![${LOWER_CHARS}${UPPER_CHARS}])(?:[${UPPER_CHARS}][${LOWER_CHARS}]+[ \\t]){1,2}${STREET_WORD}${HOUSE_NUMBER}`, 'gu'),
       'ADDRESS',
     ),
-    ...collect(text, /\bPostfach[ \t]+\d+/dg, 'ADDRESS'),
+    ...collect(text, /\bPostfach[ \t]+\d+/g, 'ADDRESS'),
     // Recipient address blocks: the street is the line right above the postcode,
     // whatever it is called ("Lakeside-Park B11/3", "Siedlung 4").
     ...collect(
       text,
-      new RegExp(`^[ \\t]*(?:Frau|Herrn?)\\b[^\\n]*\\n(?:[^\\n]*\\n){0,3}?[ \\t]*([^\\n]*\\d[^\\n]*?)[ \\t]*\\n(?:[ \\t]*\\n)*[ \\t]*(?:[AD]-|AT-|DE-)?\\d{4,5}[ \\t]+${UPPER}`, 'dgmu'),
+      new RegExp(`^[ \\t]*(?:Frau|Herrn?)\\b[^\\n]*\\n(?:[^\\n]*\\n){0,3}?[ \\t]*([^\\n]*\\d[^\\n]*?)(?=[ \\t]*\\n(?:[ \\t]*\\n)*[ \\t]*(?:[AD]-|AT-|DE-)?\\d{4,5}[ \\t]+[${UPPER_CHARS}])`, 'gmu'),
       'ADDRESS',
       1,
       (line) => line.length <= 45 && !line.includes(':') && !/^\s*(?:[AD]-|AT-|DE-)?\d{4,5}\s/.test(line),
@@ -221,7 +233,7 @@ export function detectAddresses(text: string): Detection[] {
     // "9020 Klagenfurt am Wörthersee", "D-80805 München", "…gasse 1, 9020 Klagenfurt"
     ...collect(
       text,
-      new RegExp(`(?:^|[,·|])[ \\t]*((?:[AD]-|AT-|DE-)?\\d{4,5}[ \\t]+${UPPER}[${LOWER}]+(?:[ \\t-]+(?:am|an der|im|bei|ob der|${UPPER}[${LOWER}]+))*)`, 'dgmu'),
+      new RegExp(`(?:^|[,·|])[ \\t]*((?:[AD]-|AT-|DE-)?\\d{4,5}[ \\t]+[${UPPER_CHARS}][${LOWER_CHARS}]+(?:[ \\t-]+(?:am|an der|im|bei|ob der|[${UPPER_CHARS}][${LOWER_CHARS}]+))*)`, 'gmu'),
       'POSTCODE_CITY',
       1,
     ),
@@ -233,7 +245,7 @@ export function detectAddresses(text: string): Detection[] {
 export function detectDatesOfBirth(text: string): Detection[] {
   return collect(
     text,
-    /(?:geb(?:oren)?\.?(?:\s+am)?|Geburtsdatum|Geb\.-Datum|Geb\.-Dat\.)\s*:?\s*(\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4})/dgi,
+    /(?:geb(?:oren)?\.?(?:\s+am)?|Geburtsdatum|Geb\.-Datum|Geb\.-Dat\.)\s*:?\s*(\d{1,2}\.\s?\d{1,2}\.\s?\d{2,4})/gi,
     'DATE_OF_BIRTH',
     1,
   );
@@ -248,16 +260,16 @@ export function detectDatesOfBirth(text: string): Detection[] {
 export function detectStructuralNames(text: string): Detection[] {
   const nameGroup = `(${NAME_WORD}(?:[ \\t]${NAME_WORD}){0,3})`;
   return [
-    ...collect(text, new RegExp(`Sehr geehrte[rs]?[ \\t]+(?:Frau|Herrn?)[ \\t]+${TITLES}${nameGroup}`, 'dgu'), 'PERSON', 1),
+    ...collect(text, new RegExp(`Sehr geehrte[rs]?[ \\t]+(?:Frau|Herrn?)[ \\t]+${TITLES}${nameGroup}`, 'gu'), 'PERSON', 1),
     // "Frau Mag. Petra Hollmann", and address blocks where the name follows "Herrn" on the next line.
-    ...collect(text, new RegExp(`(?<![${LOWER}${UPPER}])(?:Frau|Herrn?)[ \\t]*\\n?[ \\t]*${TITLES}${nameGroup}`, 'dgu'), 'PERSON', 1),
+    ...collect(text, new RegExp(`(?<![${LOWER_CHARS}${UPPER_CHARS}])(?:Frau|Herrn?)[ \\t]*\\n?[ \\t]*${TITLES}${nameGroup}`, 'gu'), 'PERSON', 1),
     // Address blocks after OCR, which often puts a blank line after "Frau" / "Herrn":
     // the honorific alone on its line, then a line that is only a name.
-    ...collect(text, new RegExp(`^[ \\t]*(?:Frau|Herrn?)[ \\t]*\\n(?:[ \\t]*\\n)+[ \\t]*${TITLES}${nameGroup}[ \\t]*$`, 'dgmu'), 'PERSON', 1),
+    ...collect(text, new RegExp(`^[ \\t]*(?:Frau|Herrn?)[ \\t]*\\n(?:[ \\t]*\\n)+[ \\t]*${TITLES}${nameGroup}(?=[ \\t]*$)`, 'gmu'), 'PERSON', 1),
     // Academic titles give a name away anywhere: "Wahlärztin Dr. Martina Steiner", "Mag.a Lena Huber".
     ...collect(
       text,
-      new RegExp(`(?<![${LOWER}${UPPER}.-])(?:Dr|Mag(?:a|\\.a)?|Prof|DI|DDr|Dipl\\.-Ing|Univ\\.-Prof)\\.?[ \\t]+(?:(?:med|jur|phil|techn|rer\\.[ \\t]?nat)\\.[ \\t]+)?${TITLES}(${NAME_WORD}(?:[ \\t]${NAME_WORD}){1,2})`, 'dgu'),
+      new RegExp(`(?<![${LOWER_CHARS}${UPPER_CHARS}.-])(?:Dr|Mag(?:a|\\.a)?|Prof|DI|DDr|Dipl\\.-Ing|Univ\\.-Prof)\\.?[ \\t]+(?:(?:med|jur|phil|techn|rer\\.[ \\t]?nat)\\.[ \\t]+)?${TITLES}(${NAME_WORD}(?:[ \\t]${NAME_WORD}){1,2})`, 'gu'),
       'PERSON',
       1,
     ),
@@ -266,16 +278,16 @@ export function detectStructuralNames(text: string): Detection[] {
       text,
       new RegExp(
         `(?:Ihr(?:e|es|em|en|er)?[ \\t]+(?:Kind(?:es)?|Sohn(?:es)?|Tochter|Ehefrau|Ehemann|Ehegatt(?:e|in|en)|Partner(?:in)?|Lebensgefährt(?:e|in)|Mitbewohner(?:in)?|Enkel(?:in|kind)?)|(?:klagende|beklagte|betreibende|verpflichtete|antragstellende)[ \\t]+Partei)[ \\t,]+(?:(?:Frau|Herrn?)[ \\t]+)?${TITLES}${nameGroup}`,
-        'dgu',
+        'gu',
       ),
       'PERSON',
       1,
     ),
     // Signatures: "i.A. Thomas Gruber", "i.V. Dr. Anna Berger", "gez. Maria Huber"
-    ...collect(text, new RegExp(`(?:i\\.[ \\t]?A\\.|i\\.[ \\t]?V\\.|gez\\.)[ \\t]+${TITLES}${nameGroup}`, 'dgu'), 'PERSON', 1),
+    ...collect(text, new RegExp(`(?:i\\.[ \\t]?A\\.|i\\.[ \\t]?V\\.|gez\\.)[ \\t]+${TITLES}${nameGroup}`, 'gu'), 'PERSON', 1),
     ...collect(
       text,
-      new RegExp(`(?:Name|Vorname|Nachname|Familienname|Sachbearbeiter(?:in)?|Bearbeiter(?:in)?|Ansprechpartner(?:in)?|Referent(?:in)?|Empfänger(?:in)?|Kontoinhaber(?:in)?|Antragsteller(?:in)?|Versicherte[rn]?|Beschuldigte[rn]?|Zulassungsbesitzer(?:in)?)[ \\t]*:[ \\t]*${TITLES}${nameGroup}`, 'dgu'),
+      new RegExp(`(?:Name|Vorname|Nachname|Familienname|Sachbearbeiter(?:in)?|Bearbeiter(?:in)?|Ansprechpartner(?:in)?|Referent(?:in)?|Empfänger(?:in)?|Kontoinhaber(?:in)?|Antragsteller(?:in)?|Versicherte[rn]?|Beschuldigte[rn]?|Zulassungsbesitzer(?:in)?)[ \\t]*:[ \\t]*${TITLES}${nameGroup}`, 'gu'),
       'PERSON',
       1,
     ),
@@ -298,9 +310,9 @@ export function expandFullNames(text: string, names: readonly Detection[]): Dete
     // Only where the line holds nothing but the name (address blocks,
     // signatures): German capitalises every noun, so "Ihr Sohn Emil" must not
     // turn "Sohn" into a first name.
-    const re = new RegExp(`^[ \\t]*((${NAME_WORD})[ \\t]+${escapeRegex(surname)})[ \\t]*$`, 'dgmu');
+    const re = new RegExp(`^[ \\t]*((${NAME_WORD})[ \\t]+${escapeRegex(surname)})(?=[ \\t]*$)`, 'gmu');
     for (const m of text.matchAll(re)) {
-      const span = m.indices?.[1];
+      const span = groupSpan(m, 1);
       if (!span || NOT_A_FIRST_NAME.has(m[2] ?? '')) continue;
       out.push(detection(text, span[0], span[1], 'PERSON'));
     }
