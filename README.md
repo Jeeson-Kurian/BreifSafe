@@ -190,8 +190,11 @@ src/core/        Pure, tested logic (no browser, no network)
   reply.ts         Reply drafting prompts and validation
   ledger.ts        Privacy receipt
   ics.ts           RFC 5545 calendar export
+  unicode.ts       Letter classes that also work on React Native (Hermes)
+  cloud-contract.ts Placeholder contract around every cloud call (web and mobile)
 src/ai/          Firebase AI Logic (ONLY_ON_DEVICE / ONLY_IN_CLOUD), OCR, pipeline
 src/ui/          DOM helpers, labels, on-device speech
+mobile/          Counsellor app for Android and iOS (Expo), see mobile/README.md
 eval/            Labelled letter generator, evaluation and report
 tests/           Unit tests
 docs/            Architecture, privacy, demo script, user study kit, asset prompts
@@ -207,7 +210,7 @@ public/          Icons, web manifest, service worker
 
 ## Roadmap
 
-- Android app with Gemini Nano through Firebase AI Logic
+- Counsellor app for Android and iOS: in progress on the `mobile` branch (see `mobile/README.md`)
 - PDF letters (text layer read in the browser)
 - Local directory of free counselling services
 

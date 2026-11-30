@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (mobile branch)
+
+- Counsellor app for Android and iOS in `mobile/` (Expo SDK 57): on-device text recognition (ML Kit / Apple Vision), optional on-device name model (OpenAI Privacy Filter via ExecuTorch), cloud explanation through Firebase AI Logic with App Check, privacy receipt, in-memory sessions that end when the app is left, screenshots blocked
+- `src/core` runs on React Native: no regex depends on the `d` flag, letter classes fall back to explicit ranges where `\p{…}` is missing, the ledger takes an injected SHA-256 function; redactions are byte-identical to before on 400+ generated letters
+- The placeholder contract for cloud calls is shared by the web and mobile apps (`src/core/cloud-contract.ts`)
+- CI builds a debug-signed Android test APK; each installation creates its own App Check debug token, so no token is built into the app
+
 ## 1.1.3 – 2026-11
 
 - "Next deadline" banner at the top of every result, with its source (found, calculated or inferred), after user-test feedback that the deadline should stand out more

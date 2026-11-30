@@ -1,0 +1,127 @@
+name: Mobile
+
+# Verifies the React Native counsellor app and builds an installable Android
+# test APK. Runs on the mobile branch only, so main stays as submitted.
+on:
+  push:
+    branches: [mobile]
+    paths: ['mobile/**', '!mobile/**/*.md', 'src/core/**', 'src/samples/**', 'tests/**', '.github/workflows/mobile.yml']
+  workflow_dispatch:
+    inputs:
+      apk_run_id:
+        description: Re-run only the emulator smoke test with the APK from this earlier run
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: mobile-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck and bundle
+    if: ${{ !inputs.apk_run_id }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Keep the resolved lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: mobile-package-lock
+          path: mobile/package-lock.json
+      - name: Resolved versions
+        run: npm ls --depth=0
+      - name: Typecheck (app + shared core)
+        run: npx tsc --noEmit
+      - name: Expo doctor (advisory)
+        run: npx expo-doctor
+        continue-on-error: true
+      - name: Bundle for Android (Metro + Hermes bytecode)
+        run: npx expo export --platform android --output-dir dist-check
+
+  android:
+    name: Android test APK
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: mobile
+    env:
+      EXPO_PUBLIC_APPCHECK_PROVIDER: debug
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+    steps:
+      - name: Free disk space
+        working-directory: /
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL" && df -h /
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install
+        run: npm install --no-audit --no-fund
+      - name: Firebase config
+        run: node scripts/write-google-services.mjs
+      - name: Generate the native project
+        run: npx expo prebuild --platform android --no-install
+      - name: Signing certificate (for Firebase App Check registration)
+        run: keytool -list -v -keystore android/app/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
+      - name: Build release APK (debug-signed, App Check debug provider)
+        working-directory: mobile/android
+        # arm64 for phones, x86_64 for the emulator smoke test below.
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: briefsafe-counsellor-android-test
+          path: mobile/android/app/build/outputs/apk/release/*.apk
+          retention-days: 14
+
+  android-smoke:
+    name: Android emulator smoke test
+    needs: android
+    if: ${{ always() && (needs.android.result == 'success' || inputs.apk_run_id) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: briefsafe-counsellor-android-test
+          path: apk
+          run-id: ${{ inputs.apk_run_id || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the app on Android 14
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: python3 mobile/scripts/smoke_android.py "$(ls apk/*.apk | head -1)"

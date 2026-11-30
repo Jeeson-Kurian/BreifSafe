@@ -9,13 +9,27 @@
 ## Layers
 
 ```
-src/core   pure functions, no I/O         -> unit-tested in Node
-src/ai     Firebase AI Logic, Chrome AI   -> thin, orchestrates core
-src/ui     DOM helpers                    -> no logic
-src/main   controller and rendering
+src/core       pure functions, no I/O         -> unit-tested in Node, shared by web and mobile
+src/ai         Firebase AI Logic, Chrome AI   -> thin, orchestrates core (web)
+src/ui         DOM helpers                    -> no logic
+src/main       controller and rendering
+mobile/src     React Native counsellor app    -> engine (tested in Node), platform adapters, screens
 ```
 
 Everything that decides *what* is redacted, *what* is sent and *which* dates are real lives in `src/core` and is covered by tests. The AI layer only moves data between the core and the models.
+
+## Mobile (counsellor app, `mobile/`)
+
+The Expo app reuses `src/core` unchanged. Its `engine/` holds the session logic (read, detect, review, explain, receipt) behind small ports, so the same Node test run covers it with fake OCR, model and cloud adapters (`tests/mobile-engine.test.ts`). `platform/` implements the ports on the phone:
+
+| Port | Android | iOS |
+| --- | --- | --- |
+| Text recognition | ML Kit, bundled Latin model | Apple Vision |
+| Name hints (optional) | OpenAI Privacy Filter via ExecuTorch | same |
+| Cloud explanation | Firebase AI Logic (`@react-native-firebase/ai`), App Check | same |
+| SHA-256 for the ledger | expo-crypto | same |
+
+Two things keep `src/core` portable to Hermes: no regex uses the `d` (match indices) flag, and letter classes come from `unicode.ts`, which falls back to explicit ranges where `\p{…}` is unsupported. `tests/portability.test.ts` enforces both and checks that the fallback gives identical redactions. The cloud placeholder contract (`cloud-contract.ts`) is shared by both apps.
 
 ## Model routing
 
