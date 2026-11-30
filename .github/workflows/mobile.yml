@@ -35,6 +35,8 @@ jobs:
         with:
           name: mobile-package-lock
           path: mobile/package-lock.json
+      - name: Resolved versions
+        run: npm ls --depth=0
       - name: Typecheck (app + shared core)
         run: npx tsc --noEmit
       - name: Expo doctor (advisory)
@@ -75,11 +77,38 @@ jobs:
         run: npx expo prebuild --platform android --no-install
       - name: Signing certificate (for Firebase App Check registration)
         run: keytool -list -v -keystore android/app/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
-      - name: Build release APK (arm64, debug-signed, App Check debug provider)
+      - name: Build release APK (debug-signed, App Check debug provider)
         working-directory: mobile/android
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+        # arm64 for phones, x86_64 for the emulator smoke test below.
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: briefsafe-counsellor-android-test
           path: mobile/android/app/build/outputs/apk/release/*.apk
           retention-days: 14
+
+  android-smoke:
+    name: Android emulator smoke test
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: briefsafe-counsellor-android-test
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the app on Android 14
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: python3 mobile/scripts/smoke_android.py "$(ls apk/*.apk | head -1)"

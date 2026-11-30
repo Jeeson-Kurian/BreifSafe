@@ -17,7 +17,6 @@ module.exports = {
   version: '0.1.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
-  userInterfaceStyle: 'light',
   backgroundColor: '#f6f8f7',
   android: {
     package: ANDROID_PACKAGE,
