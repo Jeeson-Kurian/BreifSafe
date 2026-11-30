@@ -337,3 +337,17 @@ describe('review helpers', () => {
     assert.deepEqual(keptSpans('abc', new Set(['x:y', '2:9', '1:1', '0:2'])), [{ key: '0:2', text: 'ab' }]);
   });
 });
+
+describe('emulator smoke test', () => {
+  it('expects the same number of removed items as the rules produce in Node', async () => {
+    const { readFileSync } = await import('node:fs');
+    const script = readFileSync(new URL('../mobile/scripts/smoke_android.py', import.meta.url), 'utf8');
+    const title = /^SAMPLE_TITLE = "(.+)"$/m.exec(script)?.[1];
+    const expected = Number(/^EXPECTED_ITEMS = (\d+)$/m.exec(script)?.[1]);
+    const sample = SAMPLE_LETTERS.find((l) => l.title === title);
+    assert.ok(sample, `no sample letter titled ${title}`);
+    const session = new CounsellorSession(fakePorts());
+    await session.loadTypedText(sample.text);
+    assert.equal(session.getSnapshot().redaction!.applied.length, expected);
+  });
+});

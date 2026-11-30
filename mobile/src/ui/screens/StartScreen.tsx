@@ -1,6 +1,7 @@
 /** Start of a session: get the letter in, and manage the on-device name model. */
 import { useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SAMPLE_LETTERS } from '../../../../src/samples/letters.ts';
 import { config } from '../../config';
 import { choosePhoto, deletePhoto, takePhoto, type PhotoResult } from '../../platform/photo';
 import { usePrivacyModel } from '../../platform/privacy-model';
@@ -88,6 +89,15 @@ export function StartScreen() {
             importantForAutofill="no"
           />
           <Button label="Use this text" onPress={() => void fromText()} disabled={draft.trim().length === 0} />
+        </Card>
+      ) : null}
+
+      {!reading ? (
+        <Card title="Practice with a sample letter">
+          <Muted>Fictional letters for training and demos. Nothing personal in them is real.</Muted>
+          {SAMPLE_LETTERS.map((sample) => (
+            <Button key={sample.id} label={sample.title} variant="secondary" onPress={() => void session.loadTypedText(sample.text)} />
+          ))}
         </Card>
       ) : null}
 

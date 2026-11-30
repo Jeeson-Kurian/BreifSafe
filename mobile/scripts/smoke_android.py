@@ -6,7 +6,7 @@ Drives the real app through adb and reads the screen with uiautomator, which
 works although the app blocks screenshots:
 
   1. the start screen appears and the app does not crash
-  2. a typed letter is redacted on the device (placeholders listed)
+  2. a sample letter is redacted on the device, with the same result as in Node
   3. the privacy tab shows the ledger, with nothing sent to the cloud
   4. leaving the app (home button) ends the session
   5. "End session" clears a loaded letter
@@ -20,10 +20,10 @@ import time
 import xml.etree.ElementTree as ET
 
 PACKAGE = "ai.frischgeist.briefsafe"
-LETTER = (
-    "Sehr geehrte Frau Ayse Yilmaz, bitte bezahlen Sie bis 15.12.2026. "
-    "IBAN AT61 1904 3002 3457 3201, Tel. 0664 1234567"
-)
+# A fictional sample letter built into the app (src/samples/letters.ts), and
+# the number of items the rules remove from it (same as in `npm test`).
+SAMPLE_TITLE = "Municipality: parking fine (AT)"
+EXPECTED_ITEMS = 13
 
 
 def adb(*args: str, check: bool = True) -> str:
@@ -105,34 +105,6 @@ def tap_where(attribute: str, value: str) -> None:
     tap_node(node)
 
 
-def hide_keyboard() -> None:
-    # BACK closes the keyboard; without a keyboard it would leave the app.
-    shown = "mInputShown=true" in adb("shell", "dumpsys", "input_method", check=False)
-    if shown:
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")
-        time.sleep(1)
-
-
-def assert_alive() -> None:
-    if not adb("shell", "pidof", PACKAGE, check=False).strip():
-        raise AssertionError("The app is not running.")
-
-
-def type_text(text: str) -> None:
-    # `input text` needs spaces as %s, and slow emulators drop characters from
-    # long strings, so the text goes in a few words at a time.
-    words = text.split(" ")
-    for i in range(0, len(words), 3):
-        chunk = " ".join(words[i : i + 3]) + (" " if i + 3 < len(words) else "")
-        adb("shell", "input", "text", chunk.replace(" ", "%s"))
-        time.sleep(0.6)
-    time.sleep(1)
-    field = next((n for n in screen().iter("node") if n.get("class") == "android.widget.EditText"), None)
-    typed = field.get("text", "") if field is not None else ""
-    if typed != text:
-        raise AssertionError(f"Typing failed. Expected {text!r}, the field holds {typed!r}")
-
-
 def launch() -> None:
     adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
     # The process starts asynchronously; give it time before checking on it.
@@ -172,23 +144,20 @@ def main() -> None:
     wait_for(r"^New session$", timeout=120)
     print("Start screen shown.")
 
-    step("Type a letter and check the redaction")
-    tap(r"^Type or paste the text$")
-    tap_where("class", "android.widget.EditText")
-    type_text(LETTER)
-    hide_keyboard()
-    tap(r"^Use this text$")
-    root = wait_for(r"^Removed on this phone \(\d+\)$")
+    step("Redact a sample letter on the device")
+    # Same letter and same rules as `npm test`: Hermes must find the same 13 items as Node.
+    tap(re.escape(SAMPLE_TITLE))
+    root = wait_for(rf"^Removed on this phone \({EXPECTED_ITEMS}\)$")
     shown = " | ".join(texts(root))
-    for expected in (r"\[PERSON_1\] · Name", r"\[IBAN_1\] · IBAN", r"\[PHONE_1\] · Phone"):
+    for expected in (r"Rathausplatz 3", r"\[ADDRESS_1\] · Street address · Rule"):
         if not re.search(expected, shown):
             raise AssertionError(f"Expected '{expected}' on the review screen. Screen text: {shown}")
-    print("Name, IBAN and phone number are listed as removed.")
+    print(f"{EXPECTED_ITEMS} items removed, as in the Node tests.")
 
     step("Privacy tab")
     tap(r"^Privacy$")
     root = wait_for(r"Nothing has left this phone")
-    if find(root, r"Redact \(rules\)") is None:
+    if find(root, rf"^{EXPECTED_ITEMS} span\(s\) found by rules\.$") is None:
         raise AssertionError(f"Ledger entry missing. Screen text: {texts(root)}")
     print("Ledger shows the local redaction and nothing sent.")
 
@@ -200,11 +169,7 @@ def main() -> None:
     print("Session was cleared after going to the home screen.")
 
     step("End session button")
-    tap(r"^Type or paste the text$")
-    tap_where("class", "android.widget.EditText")
-    type_text("Sehr geehrter Herr Huber, bitte melden Sie sich.")
-    hide_keyboard()
-    tap(r"^Use this text$")
+    tap(re.escape(SAMPLE_TITLE))
     wait_for(r"^Removed on this phone")
     tap(r"^End session$")
     time.sleep(1)
